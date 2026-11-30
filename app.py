@@ -30,7 +30,7 @@ st.markdown("""
 st.title("🚀 Richard's StudyGenie AI")
 
 # ==========================================
-# 1. SYLLABUS MAP (Hardcoded)
+# 1. SYLLABUS MAP
 # ==========================================
 SYLLABUS = {
     "Ch 1": ["1.1 Equations of straight lines", "1.2 Graphs of linear equations (ax + by = k)", "1.3 Graphical method", "1.4 Algebraic methods", "1.5 Real-world applications"],
@@ -38,7 +38,7 @@ SYLLABUS = {
 }
 
 # ==========================================
-# 2. DATABASE CONNECTIONS (FIRESTORE & GCS)
+# 2. DATABASE CONNECTIONS
 # ==========================================
 @st.cache_resource
 def get_cloud_clients():
@@ -54,7 +54,6 @@ def get_cloud_clients():
 
 db_fs, bucket = get_cloud_clients()
 
-# Keeping Sheets just for Parent View backup
 @st.cache_resource
 def get_sheets():
     try:
@@ -72,8 +71,6 @@ client = genai.Client(api_key=api_key)
 
 # --- THE ANTI-LOOP AI ENGINE ---
 def ask_ai(prompt, config=None):
-    """Includes Retry Logic and Prevents Infinite Loops"""
-    # Updated to the latest supported models
     models_to_try = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-flash-latest"]
     max_retries = 3
     
@@ -83,7 +80,7 @@ def ask_ai(prompt, config=None):
                 response = client.models.generate_content(model=model_name, contents=prompt, config=config)
                 return response.text
             except Exception as e:
-                time.sleep(2 ** attempt) # Exponential backoff (1s, 2s, 4s)
+                time.sleep(2 ** attempt)
                 continue
     raise Exception("AI is temporarily unavailable. Please try again.")
 
@@ -187,7 +184,8 @@ else:
                 if st.button("▶️ Resume Learning"):
                     st.session_state.current_test = s_data['test_data']
                     st.session_state.q_idx = s_data['q_idx']
-                    st.session_state.answers = s_data['answers']
+                    # DECODE THE ANSWERS FROM JSON STRING
+                    st.session_state.answers = json.loads(s_data['answers'])
                     st.session_state.session_id = s.id
                     st.session_state.test_info = (s_data['subject'], "Sec 2A", s_data['chapter'])
                     st.session_state.mode = "test"
@@ -203,7 +201,7 @@ else:
                 st.session_state.answers = {}
                 st.session_state.current_test = None
                 st.session_state.test_results = None
-                st.session_state.session_id = str(uuid.uuid4()) # Unique ID for Anti-Loop
+                st.session_state.session_id = str(uuid.uuid4())
                 st.rerun()
         with col2:
             if st.button("🔥 Hard Mode"):
@@ -220,10 +218,8 @@ else:
     elif st.session_state.mode == "test":
         subj, book, chap = st.session_state.test_info
         
-        # 1. GENERATE TEST (If not exists)
+        # 1. GENERATE TEST
         if st.session_state.get("test_results") is None and st.session_state.get("current_test") is None:
-            if "processing" not in st.session_state: st.session_state.processing = True
-            
             st.header("📝 Generating your test...")
             with st.spinner("Teacher is preparing questions..."):
                 context_text = "Standard MOE Sec 2 questions."
@@ -238,13 +234,10 @@ else:
                     raw_json = ask_ai(prompt, config=config)
                     if raw_json.startswith("```json"): raw_json = raw_json[7:-3]
                     st.session_state.current_test = json.loads(raw_json)
-                    st.session_state.processing = False
                     st.rerun()
                 except Exception as e:
                     st.error(f"Failed: {e}")
-                    if st.button("Try Again"): 
-                        st.session_state.processing = False
-                        st.rerun()
+                    if st.button("Try Again"): st.rerun()
                     st.stop()
 
         # 2. DISPLAY TEST
@@ -261,12 +254,13 @@ else:
                 ans = st.radio("Select an answer:", ["--- Select ---"] + q_data['options'], key=f"radio_{curr_idx}")
                 st.session_state.answers[curr_idx] = ans
                 
-                # SAVE SESSION TO FIRESTORE
+                # SAVE SESSION TO FIRESTORE (FIXED: CONVERT DICT TO JSON STRING)
                 if db_fs and not st.session_state.get('test_mode'):
                     db_fs.collection("Sessions").document(st.session_state.session_id).set({
                         "status": "active", "subject": subj, "chapter": chap,
                         "test_data": test_data, "q_idx": curr_idx, 
-                        "answers": st.session_state.answers, "date": datetime.now()
+                        "answers": json.dumps(st.session_state.answers), # <-- FIXED
+                        "date": datetime.now()
                     })
                 
                 if st.button("Next ➡️" if curr_idx < total_q - 1 else "Submit Test 🚀"):
@@ -277,7 +271,6 @@ else:
                         st.rerun()
                     else:
                         st.session_state.test_results = True
-                        # Clear Active Session
                         if db_fs and not st.session_state.get('test_mode'):
                             db_fs.collection("Sessions").document(st.session_state.session_id).delete()
                         st.rerun()
