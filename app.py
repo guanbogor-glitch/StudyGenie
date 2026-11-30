@@ -29,7 +29,20 @@ st.markdown("""
 st.title("🚀 Richard's StudyGenie AI")
 
 # ==========================================
-# 1. CLOUD & DATABASE CONNECTIONS
+# 1. SYLLABUS MAP (Hardcoded)
+# ==========================================
+SYLLABUS = {
+    "Ch 1": ["1.1 Equations of straight lines", "1.2 Graphs of linear equations (ax + by = k)", "1.3 Graphical method for simultaneous equations", "1.4 Algebraic methods for simultaneous equations", "1.5 Real-world applications"],
+    "Ch 2": ["2.1 Simple inequalities", "2.2 Solving simple linear inequalities", "2.3 Solving problems involving linear inequalities"],
+    "Ch 3": ["3.1 Addition and subtraction of quadratic expressions", "3.2 Expansion of (a+b)(c+d)", "3.3 Expansion of quadratic expressions", "3.4 Factorisation of quadratic expressions", "3.5 Factorisation into (a+b)(c+d)"],
+    "Ch 4": ["4.1 Expansion using special identities", "4.2 Factorisation using special identities"],
+    "Ch 5": ["5.1 Solving quadratic equations by factorisation", "5.2 Quadratic functions and graphs"],
+    "Ch 6": ["6.1 Algebraic fractions", "6.2 Multiplication and division", "6.3 Addition and subtraction", "6.4 Solving equations involving fractions", "6.5 Manipulation of formulae"],
+    "Ch 7": ["7.1 Direct proportion", "7.2 Algebraic and graphical representations", "7.3 Other forms of direct proportion", "7.4 Inverse proportion", "7.5 Algebraic and graphical representations of inverse", "7.6 Other forms"]
+}
+
+# ==========================================
+# 2. CLOUD & DATABASE CONNECTIONS
 # ==========================================
 @st.cache_resource
 def get_cloud_clients():
@@ -80,7 +93,7 @@ def ask_ai(prompt, config=None):
     raise Exception("All AI models failed.")
 
 # ==========================================
-# 2. XP & HELPER FUNCTIONS
+# 3. XP & HELPER FUNCTIONS
 # ==========================================
 xp = 0
 if progress_sheet:
@@ -104,7 +117,7 @@ def log_work(activity, subject, chapter, score, result, xp_earned, note):
         except: pass
 
 # ==========================================
-# 3. SIDEBAR
+# 4. SIDEBAR
 # ==========================================
 with st.sidebar:
     st.header("🏆 Richard's Progress")
@@ -135,7 +148,7 @@ with st.sidebar:
         st.session_state.test_mode = False
 
 # ==========================================
-# 4. DEVELOPER DASHBOARD
+# 5. DEVELOPER DASHBOARD
 # ==========================================
 if st.session_state.get("is_dev") and not st.session_state.get("test_mode"):
     st.header("👨‍💻 Parent Dashboard")
@@ -147,7 +160,7 @@ if st.session_state.get("is_dev") and not st.session_state.get("test_mode"):
             subject = st.selectbox("Subject:", ["Mathematics", "Science", "English"])
             book_level = st.selectbox("Book / Level:", ["Sec 2A", "Sec 2B", "Sec 1 Review"])
         with col2:
-            chapter = st.selectbox("Chapter:", ["Ch 1", "Ch 2", "Ch 3", "Ch 4", "Ch 5", "Ch 6", "Ch 7", "All Chapters"])
+            chapter = st.selectbox("Chapter:", list(SYLLABUS.keys()) + ["All Chapters"])
             mat_type = st.radio("Type:", ["Knowledge Base (Textbook)", "Question Bank (Exam Papers)"])
             
         uploaded_files = st.file_uploader("Upload PDFs", type=["pdf"], accept_multiple_files=True)
@@ -189,13 +202,9 @@ if st.session_state.get("is_dev") and not st.session_state.get("test_mode"):
         if work_log_sheet:
             try:
                 logs = work_log_sheet.get_all_records()
-                if logs:
-                    df = pd.DataFrame(logs)
-                    st.dataframe(df.iloc[::-1], use_container_width=True)
-                else:
-                    st.info("Work log is currently empty.")
-            except Exception as e:
-                st.warning("Could not read Work Log.")
+                if logs: st.dataframe(pd.DataFrame(logs).iloc[::-1], use_container_width=True)
+                else: st.info("Work log is currently empty.")
+            except Exception as e: st.warning("Could not read Work Log.")
                 
     with tab4:
         if mistakes_sheet:
@@ -208,7 +217,7 @@ if st.session_state.get("is_dev") and not st.session_state.get("test_mode"):
             except: st.info("No mistakes logged yet.")
 
 # ==========================================
-# 5. STUDENT VIEW (Also used for Test Mode)
+# 6. STUDENT VIEW (Also used for Test Mode)
 # ==========================================
 else:
     if st.session_state.get("test_mode"):
@@ -221,7 +230,7 @@ else:
         
         subj = st.selectbox("Subject:", ["Mathematics", "Science"])
         book = st.selectbox("Book:", ["Sec 2A", "Sec 2B"])
-        chap = st.selectbox("Chapter:", ["Ch 1", "Ch 2", "Ch 3", "Ch 4"])
+        chap = st.selectbox("Chapter:", list(SYLLABUS.keys()))
         
         col1, col2, col3 = st.columns(3)
         with col1:
@@ -230,6 +239,7 @@ else:
                 st.session_state.study_info = (subj, book, chap)
                 st.session_state.chat_history = []
                 st.session_state.study_started = False
+                st.session_state.current_subtopic_idx = 0
                 st.rerun()
         with col2:
             if st.button("📝 Standard Practice"):
@@ -258,14 +268,15 @@ else:
             st.session_state.mode = "homework"
             st.rerun()
 
-    # --- INTERACTIVE 1-ON-1 STUDY MODE ---
+    # --- 1-ON-1 TEACHING MODE ---
     elif st.session_state.mode == "study_chat":
         subj, book, chap = st.session_state.study_info
+        subtopics = SYLLABUS[chap]
+        
         st.header(f"🧑‍🏫 1-on-1 Lesson: {subj} {book} {chap}")
         
-        # INITIATE THE FIRST LESSON
         if not st.session_state.study_started:
-            with st.spinner("Teacher is reading the textbook and preparing the first concept..."):
+            with st.spinner("Teacher is finding the sub-topics in your textbook..."):
                 context_text = ""
                 docs = db_fs.collection("materials").where("subject", "==", subj).where("book_level", "==", book).where("chapter", "==", chap).stream()
                 for doc in docs:
@@ -276,17 +287,14 @@ else:
                 else:
                     st.session_state.textbook_text = context_text[:8000]
                     
-                    # ASK AI TO GENERATE THE FIRST EXPLANATION
+                    current_subtopic = subtopics[0]
                     initial_prompt = f"""You are a patient, fun 1-on-1 MOE tutor for Richard. 
                     Textbook Context: {st.session_state.textbook_text}
                     
                     TASK:
-                    1. Read the textbook context.
-                    2. Explain the VERY FIRST concept of this chapter in simple terms. Use an analogy if possible. 
-                    3. Keep it under 4 sentences.
-                    4. End by asking Richard ONE simple question to test his understanding.
-                    
-                    DO NOT say "Here is the first concept". Just start explaining it directly.
+                    You are teaching ONLY this specific sub-topic: "{current_subtopic}".
+                    1. Explain the core concept using a simple analogy. Keep it to 3-4 sentences.
+                    2. End by asking Richard ONE simple question to test his understanding of THIS specific sub-topic.
                     """
                     
                     try:
@@ -312,27 +320,209 @@ else:
             with st.chat_message("assistant"):
                 with st.spinner("Thinking..."):
                     history_str = "\n".join([f"{m['role']}: {m['content']}" for m in st.session_state.chat_history])
+                    current_subtopic = subtopics[st.session_state.current_subtopic_idx]
+                    next_subtopic = subtopics[st.session_state.current_subtopic_idx + 1] if st.session_state.current_subtopic_idx + 1 < len(subtopics) else "None"
                     
                     chat_prompt = f"""You are a patient, fun 1-on-1 MOE tutor for Richard. 
                     Textbook Context: {st.session_state.textbook_text}
+                    Current Sub-topic: "{current_subtopic}"
+                    Next Sub-topic (DO NOT TEACH THIS YET): "{next_subtopic}"
                     
                     Conversation so far:
                     {history_str}
                     
                     RULES:
-                    1. Do NOT give a huge wall of text.
-                    2. If Richard answered your last question correctly, praise him and explain the NEXT small concept. Then ask a slightly harder question.
-                    3. If he answered wrong, gently correct him and ask a simpler question.
-                    4. Continue this loop for 5 successful steps. At the 5th step, tell him "Great job! You are ready for the test now. Click Back to Home to start the test."
+                    1. If Richard answered the question correctly:
+                       - Praise him.
+                       - If there is a next sub-topic, transition to it by saying "Awesome! Let's move to {next_subtopic}" and explain the new concept.
+                       - If there are no more sub-topics, say "Great job! You have mastered this chapter. Click Back to Home to start the test."
+                    2. If he answered incorrectly:
+                       - Gently correct him.
+                       - Explain the current sub-topic again using a different analogy.
+                       - Ask a SIMILAR question to try again.
                     """
                     
                     response = ask_ai(chat_prompt)
+                    
+                    # Simple logic to increment subtopic if the AI praises and transitions
+                    if "move to" in response.lower() and next_subtopic != "None":
+                        st.session_state.current_subtopic_idx += 1
+                        
                     st.session_state.chat_history.append({"role": "assistant", "content": response})
                     st.markdown(response)
 
         if st.button("⬅️ Back to Home"):
             st.session_state.mode = "home"
             st.rerun()
+
+    # --- TEST MODE ---
+    elif st.session_state.mode == "test":
+        subj, book, chap = st.session_state.test_info
+        t_type = st.session_state.test_type
+        subtopics = SYLLABUS[chap]
+        
+        if st.session_state.get("test_results") is None:
+            if st.session_state.get("current_test") is None:
+                st.header(f"📝 Generating {t_type}...")
+                with st.spinner("Teacher is preparing a balanced test (Warm-up to Challenge)..."):
+                    context_text = ""
+                    docs = db_fs.collection("materials").where("subject", "==", subj).where("book_level", "==", book).where("chapter", "==", chap).where("type", "==", t_type).stream()
+                    for doc in docs:
+                        context_text += doc.to_dict().get("extracted_text", "") + "\n"
+                    
+                    context_text = context_text[:10000]
+                    subtopic_str = ", ".join(subtopics)
+                    
+                    prompt = f"""Here is material from Richard's textbook/exam paper for {chap}:
+                    {context_text}
+                    
+                    The syllabus for this chapter is: {subtopic_str}.
+                    
+                    Generate exactly 10 multiple-choice questions.
+                    
+                    STRUCTURE:
+                    - Q1 to Q3: Very basic warm-up (e.g., finding gradient, y-intercept, or basic substitution).
+                    - Q4 to Q7: Standard Sec 2 questions (e.g., drawing graphs, solving simple simultaneous equations).
+                    - Q8 to Q10: Challenging word problems.
+                    
+                    CRITICAL FORMATTING RULE: 
+                    If a question has multiple equations, you MUST format them with the word 'AND' on a new line. 
+                    Example: 
+                    2x + y = 10
+                    AND
+                    x - y = 2
+                    
+                    Output ONLY a valid JSON array: [{{"question": "...", "options": ["A) ...", "B) ...", "C) ...", "D) ..."], "answer": "A"}}]
+                    """
+                    
+                    try:
+                        config = types.GenerateContentConfig(response_mime_type="application/json")
+                        raw_json = ask_ai(prompt, config=config)
+                        if raw_json.startswith("```json"): raw_json = raw_json[7:-3]
+                        
+                        questions_list = json.loads(raw_json)
+                        generated_test = {f"Q{i}": {"question": q['question'], "options": q['options'], "answer": q['answer']} for i, q in enumerate(questions_list, 1)}
+                        st.session_state.current_test = generated_test
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Formatting error. Please try again. Details: {e}")
+                        if st.button("Try Again 🔄"): st.rerun()
+                        st.stop()
+
+            # DISPLAY TEST
+            test_data = st.session_state.current_test
+            q_keys = list(test_data.keys())
+            total_q = len(q_keys)
+            curr_idx = st.session_state.q_idx
+            
+            if curr_idx < total_q:
+                st.header(f"📝 {t_type}: {subj} {book} {chap}")
+                st.progress((curr_idx + 1) / total_q)
+                q_data = test_data[q_keys[curr_idx]]
+                
+                st.markdown(f"### Q{curr_idx + 1}: {q_data['question']}")
+                ans = st.radio("Select an answer:", ["--- Select ---"] + q_data['options'], key=f"radio_{curr_idx}")
+                st.session_state.answers[q_keys[curr_idx]] = ans
+                
+                with st.popover("🆘 I'm Stuck (Need a Hint)"):
+                    if st.button("Reveal Hint", key=f"btn_hint_{curr_idx}"):
+                        with st.spinner("Thinking of a hint..."):
+                            hint_prompt = f"""Richard is stuck on this math question: {q_data['question']}.
+                            The correct answer is {q_data['answer']}.
+                            RULES:
+                            1. Do not use fluffy words.
+                            2. Give him the FIRST mathematical step."""
+                            st.info(f"**Hint:** {ask_ai(hint_prompt)}")
+                            
+                if st.button("Next Question ➡️" if curr_idx < total_q - 1 else "Submit Test 🚀"):
+                    if "--- Select ---" in st.session_state.answers.values():
+                        st.warning("Answer all questions first!")
+                    elif curr_idx < total_q - 1:
+                        st.session_state.q_idx += 1
+                        st.rerun()
+                    else:
+                        st.session_state.test_results = {"user_answers": st.session_state.answers}
+                        st.rerun()
+
+        # --- RESULTS & MASTERY LOOP ---
+        else:
+            st.header(f"📊 Results: {subj} {book} {chap}")
+            test_data = st.session_state.current_test
+            user_answers = st.session_state.test_results["user_answers"]
+            
+            total_q = len(test_data)
+            score = 0
+            for q_key, q_data in test_data.items():
+                if user_answers[q_key].startswith(q_data['answer']): score += 1
+                    
+            base_xp = (score * 2) + 10
+            if score == total_q:
+                base_xp += 30
+                st.balloons()
+                st.success("🌟 FLAWLESS VICTORY! 🌟 +30 Bonus XP awarded!")
+                
+            save_progress(xp + base_xp)
+            log_work("Test", subj, chap, f"{score}/{total_q}", "Completed", base_xp, f"Completed {t_type}")
+            
+            st.write(f"🏆 You earned **{base_xp} XP**! (Score: {score}/{total_q})")
+            
+            st.divider()
+            st.subheader("🔍 Review Your Answers & Mastery Loop")
+            
+            for i, (q_key, q_data) in enumerate(test_data.items(), 1):
+                is_correct = user_answers[q_key].startswith(q_data['answer'])
+                correct_opt = next((opt for opt in q_data['options'] if opt.startswith(q_data['answer'])), q_data['answer'])
+                
+                with st.expander(f"{'✅' if is_correct else '❌'} Q{i}: {q_data['question'][:50]}..."):
+                    st.write(f"**Question:** {q_data['question']}")
+                    st.write(f"**Your Answer:** {user_answers[q_key]}")
+                    st.write(f"**Correct Answer:** {correct_opt}")
+                    
+                    if not is_correct:
+                        if mistakes_sheet and not st.session_state.get('test_mode'):
+                            try: mistakes_sheet.append_row([str(datetime.now()), subj, q_data['question'], correct_opt, user_answers[q_key]])
+                            except: pass
+                            
+                        with st.spinner("Teacher is explaining the mistake..."):
+                            review_prompt = f"""Richard answered incorrectly. 
+                            Question: {q_data['question']}
+                            His answer: {user_answers[q_key]}
+                            Correct answer: {correct_opt}
+                            Explain step-by-step why his answer is wrong and how to get the correct answer. Use a supportive tone."""
+                            st.info(f"**Teacher:** {ask_ai(review_prompt)}")
+                            
+                        # THE MASTERY LOOP
+                        st.write("---")
+                        st.write("🎯 **Mastery Check: Let's try a similar question to lock in this concept.**")
+                        
+                        rec_key = f"rec_{q_key}"
+                        if rec_key not in st.session_state:
+                            with st.spinner("Generating similar question..."):
+                                rec_prompt = f"Create ONE similar multiple-choice question to this one: {q_data['question']}. Output ONLY a valid JSON object: {{\"question\": \"...\", \"options\": [\"A) ...\", \"B) ...\", \"C) ...\", \"D) ...\"], \"answer\": \"A\"}}"
+                                try:
+                                    config = types.GenerateContentConfig(response_mime_type="application/json")
+                                    raw_rec = ask_ai(rec_prompt, config=config)
+                                    st.session_state[rec_key] = json.loads(raw_rec)
+                                except:
+                                    st.write("Could not load recovery question.")
+                                    continue
+                        
+                        rec_q = st.session_state[rec_key]
+                        st.markdown(f"**New Question:** {rec_q['question']}")
+                        rec_ans = st.radio("Select an answer:", ["--- Select ---"] + rec_q['options'], key=f"rec_ans_{q_key}")
+                        
+                        if st.button("Submit Mastery Check", key=f"rec_btn_{q_key}"):
+                            if rec_ans.startswith(rec_q['answer']):
+                                st.success("🎉 Correct! You have mastered this mistake. +5 Recovery XP!")
+                                if not st.session_state.get('test_mode'):
+                                    save_progress(xp + base_xp + 5)
+                            else:
+                                st.error(f"Not quite. The correct answer was {rec_q['answer']}. Try reviewing the explanation again.")
+            
+            if st.button("Return Home 🏠"):
+                st.session_state.mode = "home"
+                st.session_state.test_results = None
+                st.rerun()
 
     # --- HOMEWORK MODE ---
     elif st.session_state.mode == "homework":
@@ -380,156 +570,3 @@ else:
         if st.button("⬅️ Back"):
             st.session_state.mode = "home"
             st.rerun()
-
-    # --- TEST MODE ---
-    elif st.session_state.mode == "test":
-        subj, book, chap = st.session_state.test_info
-        t_type = st.session_state.test_type
-        
-        if st.session_state.get("test_results") is None:
-            if st.session_state.get("current_test") is None:
-                st.header(f"📝 Generating {t_type}...")
-                with st.spinner("Teacher is preparing a balanced test (Warm-up to Challenge)..."):
-                    context_text = ""
-                    docs = db_fs.collection("materials").where("subject", "==", subj).where("book_level", "==", book).where("chapter", "==", chap).where("type", "==", t_type).stream()
-                    for doc in docs:
-                        context_text += doc.to_dict().get("extracted_text", "") + "\n"
-                    
-                    context_text = context_text[:10000]
-                    
-                    prompt = f"""Here is material from Richard's textbook/exam paper:
-                    {context_text}
-                    
-                    Generate exactly 10 multiple-choice questions.
-                    
-                    STRUCTURE:
-                    - Q1 to Q3: Very basic warm-up.
-                    - Q4 to Q7: Standard Sec 2 questions.
-                    - Q8 to Q10: Challenging word problems.
-                    
-                    CRITICAL FORMATTING RULE: 
-                    If a question has multiple equations, you MUST format them with the word 'AND' on a new line. 
-                    Example: 
-                    2x + y = 10
-                    AND
-                    x - y = 2
-                    DO NOT put them on the same line.
-                    
-                    Output ONLY a valid JSON array: [{{"question": "...", "options": ["A) ...", "B) ...", "C) ...", "D) ..."], "answer": "A"}}]
-                    """
-                    
-                    try:
-                        config = types.GenerateContentConfig(response_mime_type="application/json")
-                        raw_json = ask_ai(prompt, config=config)
-                        if raw_json.startswith("```json"): raw_json = raw_json[7:-3]
-                        
-                        questions_list = json.loads(raw_json)
-                        generated_test = {f"Q{i}": {"question": q['question'], "options": q['options'], "answer": q['answer']} for i, q in enumerate(questions_list, 1)}
-                        st.session_state.current_test = generated_test
-                        st.rerun()
-                    except Exception as e:
-                        st.error(f"Formatting error. Please try again. Details: {e}")
-                        if st.button("Try Again 🔄"): st.rerun()
-                        st.stop()
-
-            # DISPLAY TEST
-            test_data = st.session_state.current_test
-            q_keys = list(test_data.keys())
-            total_q = len(q_keys)
-            curr_idx = st.session_state.q_idx
-            
-            if curr_idx < total_q:
-                st.header(f"📝 {t_type}: {subj} {book} {chap}")
-                st.progress((curr_idx + 1) / total_q)
-                q_data = test_data[q_keys[curr_idx]]
-                
-                st.markdown(f"### Q{curr_idx + 1}: {q_data['question']}")
-                ans = st.radio("Select an answer:", ["--- Select ---"] + q_data['options'], key=f"radio_{curr_idx}")
-                st.session_state.answers[q_keys[curr_idx]] = ans
-                
-                with st.popover("🆘 I'm Stuck (Need a Hint)"):
-                    if st.button("Reveal Hint", key=f"btn_hint_{curr_idx}"):
-                        with st.spinner("Thinking of a hint..."):
-                            hint_prompt = f"""Richard is stuck on this math question: {q_data['question']}.
-                            The correct answer is {q_data['answer']}.
-                            RULES:
-                            1. Do not use fluffy words like "Don't worry" or "You can do it".
-                            2. Give him the FIRST mathematical step. 
-                            3. For example, say "Look at the first equation. Substitute x = 4 into it."
-                            """
-                            st.info(f"**Hint:** {ask_ai(hint_prompt)}")
-                            
-                if st.button("Next Question ➡️" if curr_idx < total_q - 1 else "Submit Test 🚀"):
-                    if "--- Select ---" in st.session_state.answers.values():
-                        st.warning("Answer all questions first!")
-                    elif curr_idx < total_q - 1:
-                        st.session_state.q_idx += 1
-                        st.rerun()
-                    else:
-                        st.session_state.test_results = {"user_answers": st.session_state.answers}
-                        st.rerun()
-
-        # --- RESULTS & NO-SHAME REVIEW ---
-        else:
-            st.header(f"📊 Results: {subj} {book} {chap}")
-            test_data = st.session_state.current_test
-            user_answers = st.session_state.test_results["user_answers"]
-            
-            total_q = len(test_data)
-            score = 0
-            for q_key, q_data in test_data.items():
-                if user_answers[q_key].startswith(q_data['answer']): score += 1
-                    
-            base_xp = (score * 2) + 10
-            result_msg = "Needs Practice"
-            if score == total_q:
-                st.balloons()
-                st.success("🌟 FLAWLESS VICTORY! 🌟 +30 Bonus XP awarded!")
-                base_xp += 30
-                result_msg = "Perfect"
-            elif score >= total_q * 0.8:
-                st.balloons()
-                st.info("🎉 Great job! You are mastering this!")
-                base_xp += 10
-                result_msg = "Passed"
-            else:
-                st.warning("💪 Good effort! Let's review the mistakes below so we can crush it next time.")
-
-            if "Question Bank" in t_type:
-                base_xp += 20
-                st.info("🔥 HARD MODE BONUS: +20 XP awarded!")
-                
-            save_progress(xp + base_xp)
-            log_work("Test", subj, chap, f"{score}/{total_q}", result_msg, base_xp, f"Completed {t_type}")
-            
-            st.write(f"🏆 You earned **{base_xp} XP**! (Score: {score}/{total_q})")
-            
-            st.divider()
-            st.subheader("🔍 Review Your Answers")
-            
-            for i, (q_key, q_data) in enumerate(test_data.items(), 1):
-                is_correct = user_answers[q_key].startswith(q_data['answer'])
-                correct_opt = next((opt for opt in q_data['options'] if opt.startswith(q_data['answer'])), q_data['answer'])
-                
-                with st.expander(f"{'✅' if is_correct else '❌'} Q{i}: {q_data['question'][:50]}..."):
-                    st.write(f"**Question:** {q_data['question']}")
-                    st.write(f"**Your Answer:** {user_answers[q_key]}")
-                    st.write(f"**Correct Answer:** {correct_opt}")
-                    
-                    if not is_correct:
-                        if mistakes_sheet and not st.session_state.get('test_mode'):
-                            try: mistakes_sheet.append_row([str(datetime.now()), subj, q_data['question'], correct_opt, user_answers[q_key]])
-                            except: pass
-                            
-                        with st.spinner("Teacher is explaining the mistake..."):
-                            review_prompt = f"""Richard answered a math question incorrectly. 
-                            Question: {q_data['question']}
-                            His answer: {user_answers[q_key]}
-                            Correct answer: {correct_opt}
-                            Explain step-by-step why his answer is wrong and how to get the correct answer. Use a supportive, encouraging tone."""
-                            st.info(f"**Teacher:** {ask_ai(review_prompt)}")
-            
-            if st.button("Return Home 🏠"):
-                st.session_state.mode = "home"
-                st.session_state.test_results = None
-                st.rerun()
