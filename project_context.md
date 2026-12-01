@@ -1,53 +1,46 @@
-# Project: StudyGenie AI - Master Codebase Context (v5.0)
+# Project: StudyGenie AI - Master Codebase Context (v5.5)
 
 ## 1. Project Overview
-A personalized AI tutor for Richard (Singapore Secondary 2). 
-**Context:** Richard needs foundational support. The app acts as a 1-on-1 MOE teacher, teaching sub-topics step-by-step, ensuring mastery, and building confidence.
+A personalized, supportive AI tutor for Richard (Singapore Secondary 2, Jurong Secondary School). 
+**Context:** Richard scored 45% in Sec 1. The app is designed to act as a 1-on-1 MOE teacher, building foundational confidence, teaching sub-topics step-by-step, and ensuring mastery before advancing. The system must not overwhelm him.
 
 ## 2. Tech Stack & Architecture
 - **Frontend:** Streamlit (Python).
 - **AI Engine:** Google Gemini API. 
-  - *Verified Models:* `gemini-3.5-flash` (Primary), `gemini-3.5-flash-lite`, `gemini-flash-latest`.
-  - *Anti-Loop Rule:* Never use older models (like 1.5 or 2.5) as they cause 404 errors. 
+  - *Verified Models:* `gemini-3.5-flash` (Primary), `gemini-3.5-flash-lite`, `gemini-flash-latest`. 
+  - *Anti-Loop Rule:* Use `time.sleep(2 ** attempt)` for exponential backoff on retries. Never use older models (1.5/2.5) as they cause 404 errors.
 - **File Storage:** Google Cloud Storage (GCS). Bucket: `studygenie-materials-guan`.
-- **NoSQL DB (Core Analytics):** Google Firestore. 
-  - Collection `materials`: Stores textbook/exam text.
-  - Collection `Sessions`: Handles page refresh recovery.
-  - Collection `Mistakes`: Stores wrong answers for analytics.
-  - Collection `Work_Log`: Stores test completion history.
-- **Relational DB (Backup/View):** Google Sheets (Tabs: `Progress`, `Work_Log`).
+- **NoSQL DB (Core Analytics):** Google Firestore.
+  - `materials`: Stores extracted textbook/exam text.
+  - `Sessions`: Handles page refresh recovery (MUST use `json.dumps()` for the answers dictionary to prevent Firestore `ValueError`).
+  - `Mistakes`: Stores wrong answers, first attempt, and recovery status.
+  - `Work_Log`: Stores test completion history and duration.
+  - `Mastery`: Tracks if a chapter is "MASTERED" (>=80%) or "LEARNING".
+- **Relational DB (Parent Backup):** Google Sheets (`Progress` tab for XP).
 - **PDF Engine:** `pypdf` for extracting text.
 
-## 3. Data Structures & Technical Fixes
-### A. Firestore `Sessions` (Session Recovery)
-- **Problem Fixed:** When users refresh the browser, Streamlit's `st.session_state` clears, losing test progress.
-- **Solution:** Every time a question is answered, save the state to Firestore. 
-- **Critical Fix:** `st.session_state.answers` uses integer keys (0, 1, 2). Firestore requires strings. Therefore, ALWAYS convert to JSON string via `json.dumps()` before saving, and `json.loads()` when resuming.
+## 3. Security & Access Control
+- **Student Password:** `richard123` (Required to access Student View).
+- **Developer Password:** `parent123` (Required to access Parent Dashboard).
+- **Developer Test Mode:** A checkbox (`test_mode`) that allows the parent to test the app WITHOUT saving any data to Firestore or Google Sheets.
 
-### B. Firestore `Mistakes` & `Work_Log`
-- Replaced Google Sheets for data storage to allow complex queries (Phase 2/3).
+## 4. Core Features Built (Phase 1 & 2)
+1. **Syllabus Map:** Hardcoded sub-topics (1.1, 1.2, etc.) to prevent the AI from hallucinating unrelated topics.
+2. **1-on-1 Teaching Mode:** A chat interface where the AI teaches sub-topic by sub-topic. It will not advance until Richard answers correctly.
+3. **Progressive Test Mode:** Generates 10 questions. Strictly filtered by Subject AND Chapter to prevent cross-contamination of data.
+4. **Session Recovery:** If Richard refreshes the page, a "Resume Learning" button appears, restoring his exact question and answers via Firestore.
+5. **Mastery Engine:** If a test score is >=80%, the chapter is marked as `MASTERED`. Otherwise, `LEARNING`.
+6. **Recovery Loop (Mistake Correction):** When reviewing test results, if he got a question wrong, the AI generates a NEW, similar question. He must answer this to complete the review.
+7. **Time Tracking:** Records how many minutes he spent on the test (from click Start to Submit).
 
-### C. The Anti-Loop AI Engine
-- **Problem Fixed:** Double-clicking submit or AI timeouts caused infinite loading loops.
-- **Solution:** The `ask_ai` function includes a 3-retry exponential backoff (wait 1s, 2s, 4s). If all fail, it throws an error to the UI so the button re-enables. Every test session gets a UUID (`st.session_state.session_id`) to prevent duplicate processing.
+## 5. Core Pedagogical Rules (Strict Prompts)
+- **Equation Formatting:** If multiple equations exist, force a newline: `2x + y = 10 \n AND \n x - y = 2`.
+- **Test Generation:** Use JSON format `[{"question": "...", "options": ["A) ...", "B) ..."], "answer": "A"}]`.
+- **Hints:** No fluffy words. Give the first mathematical step directly.
 
-## 4. Core Pedagogical Rules (The "Cope & Progress" System)
-1. **1-on-1 Teaching Mode (Sub-topic Pacing):**
-   - The AI must start at the first sub-topic (e.g., 1.1). 
-   - It explains a concept using a real-world analogy and asks ONE question.
-   - It CANNOT advance to the next sub-topic until Richard answers correctly. 
-2. **Progressive Test Mode:**
-   - Q1-Q3: Warm-up. Q4-Q7: Standard. Q8-Q10: Challenging.
-   - **Formatting Rule:** If multiple equations exist, force `AND` on a new line: `2x + y = 10 \n AND \n x - y = 2`.
-3. **Mastery Loop (Test Review):**
-   - Wrong answers are explained. 
-   - A NEW, similar question is generated immediately. The student must answer it to finish the review.
-
-## 5. Security & State
-- Developer Mode Password: `parent123`.
-- **Test Mode:** If `st.session_state.test_mode` is True, the app WILL NOT write to Firestore or Google Sheets.
-
-## 6. Next Steps (Phase 2 Roadmap)
-- Implement Active Time Tracking (Heartbeat mechanism).
-- Implement Topic Mastery Levels (NOT STARTED -> LEARNING -> MASTERED).
-- Build the Spaced Repetition scheduler.
+## 6. The Syllabus Map (Hardcoded in Code)
+```json
+{
+  "Ch 1": ["1.1 Equations of straight lines", "1.2 Graphs of linear equations (ax + by = k)", "1.3 Graphical method", "1.4 Algebraic methods", "1.5 Real-world applications"],
+  "Ch 2": ["2.1 Simple inequalities", "2.2 Solving simple linear inequalities", "2.3 Solving problems"]
+}
