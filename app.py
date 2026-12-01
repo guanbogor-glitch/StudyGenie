@@ -101,7 +101,6 @@ def save_progress(new_xp):
 
 def update_mastery(subject, chapter, score_percentage):
     if db_fs and not st.session_state.get('test_mode'):
-        # If score > 80%, mark as MASTERED. Else, LEARNING.
         status = "MASTERED" if score_percentage >= 80 else "LEARNING"
         doc_id = f"{subject}_{chapter}".replace(" ", "_")
         db_fs.collection("Mastery").document(doc_id).set({
@@ -127,7 +126,7 @@ def log_work_time(subject, chapter, score_str, xp_earned, duration_mins):
         })
 
 # ==========================================
-# 4. SIDEBAR & LOGIN
+# 4. SIDEBAR & SECURE LOGIN
 # ==========================================
 with st.sidebar:
     st.header("🏆 Richard's Progress")
@@ -137,13 +136,16 @@ with st.sidebar:
     st.write(f"**XP:** {xp} points")
     
     st.divider()
+    st.header("🔐 Login")
     user_mode = st.radio("Mode:", ["Student (Richard)", "Developer (Parent)"])
     
     if "is_dev" not in st.session_state: st.session_state.is_dev = False
+    if "is_student" not in st.session_state: st.session_state.is_student = False
     if "test_mode" not in st.session_state: st.session_state.test_mode = False
 
     if user_mode == "Developer (Parent)":
-        if st.text_input("Password:", type="password") == "parent123":
+        st.session_state.is_student = False
+        if st.text_input("Parent Password:", type="password") == "parent123":
             st.session_state.is_dev = True
             st.success("Dev Access ✅")
             st.session_state.test_mode = st.checkbox("🧪 Test as Student (No Progress Saved)")
@@ -153,9 +155,14 @@ with st.sidebar:
     else:
         st.session_state.is_dev = False
         st.session_state.test_mode = False
+        if st.text_input("Student Password:", type="password") == "richard123":
+            st.session_state.is_student = True
+            st.success("Welcome Richard! ✅")
+        else:
+            st.session_state.is_student = False
 
 # ==========================================
-# 5. PARENT DASHBOARD (Phase 2 View)
+# 5. PARENT DASHBOARD
 # ==========================================
 if st.session_state.get("is_dev") and not st.session_state.get("test_mode"):
     st.header("👨‍💻 Parent Dashboard")
@@ -181,7 +188,7 @@ if st.session_state.get("is_dev") and not st.session_state.get("test_mode"):
 # ==========================================
 # 6. STUDENT VIEW
 # ==========================================
-else:
+elif st.session_state.get("is_student") or st.session_state.get("test_mode"):
     if st.session_state.get("test_mode"):
         st.warning("🧪 **TEST MODE ACTIVE.** Progress will not be saved.")
         
@@ -193,8 +200,16 @@ else:
         subj = st.selectbox("Subject:", ["Mathematics", "Science"])
         chap = st.selectbox("Chapter:", list(SYLLABUS.keys()))
         
-        col1, col2 = st.columns(2)
+        col1, col2, col3 = st.columns(3)
         with col1:
+            if st.button("🧑‍🏫 1-on-1 Teaching"):
+                st.session_state.mode = "study_chat"
+                st.session_state.study_info = (subj, "Sec 2A", chap)
+                st.session_state.chat_history = []
+                st.session_state.study_started = False
+                st.session_state.current_subtopic_idx = 0
+                st.rerun()
+        with col2:
             if st.button("📝 Standard Practice"):
                 st.session_state.mode = "test"
                 st.session_state.test_info = (subj, "Sec 2A", chap)
@@ -203,9 +218,9 @@ else:
                 st.session_state.current_test = None
                 st.session_state.test_results = None
                 st.session_state.session_id = str(uuid.uuid4())
-                st.session_state.test_start_time = time.time() # PHASE 2: Time Tracking
+                st.session_state.test_start_time = time.time()
                 st.rerun()
-        with col2:
+        with col3:
             if st.button("🔥 Hard Mode"):
                 st.session_state.mode = "test"
                 st.session_state.test_info = (subj, "Sec 2A", chap)
@@ -214,8 +229,68 @@ else:
                 st.session_state.current_test = None
                 st.session_state.test_results = None
                 st.session_state.session_id = str(uuid.uuid4())
-                st.session_state.test_start_time = time.time() # PHASE 2: Time Tracking
+                st.session_state.test_start_time = time.time()
                 st.rerun()
+
+    # --- 1-ON-1 TEACHING MODE ---
+    elif st.session_state.mode == "study_chat":
+        subj, book, chap = st.session_state.study_info
+        subtopics = SYLLABUS[chap]
+        
+        st.header(f"🧑‍🏫 1-on-1 Lesson: {subj} {book} {chap}")
+        if st.button("⬅️ Exit Lesson"):
+            st.session_state.mode = "home"
+            st.rerun()
+            
+        if not st.session_state.study_started:
+            with st.spinner("Teacher is finding the sub-topics..."):
+                context_text = ""
+                docs = db_fs.collection("materials").where("subject", "==", subj).where("chapter", "==", chap).stream()
+                for doc in docs: context_text += doc.to_dict().get("extracted_text", "")
+                
+                if len(context_text) < 100:
+                    st.error("No textbook material found. Please ask Dad to upload the PDF.")
+                else:
+                    st.session_state.textbook_text = context_text[:8000]
+                    current_subtopic = subtopics[0]
+                    initial_prompt = f"""You are a patient, fun 1-on-1 MOE tutor for Richard. 
+                    Textbook Context: {st.session_state.textbook_text}
+                    TASK: You are teaching ONLY this sub-topic: "{current_subtopic}".
+                    1. Explain the concept using a simple analogy. Keep it to 3-4 sentences.
+                    2. End by asking Richard ONE simple question."""
+                    try:
+                        first_response = ask_ai(initial_prompt)
+                        st.session_state.chat_history.append({"role": "assistant", "content": first_response})
+                    except Exception as e:
+                        st.error(f"Failed to load lesson. Error: {e}")
+                    st.session_state.study_started = True
+                    st.rerun()
+
+        for msg in st.session_state.chat_history:
+            with st.chat_message(msg["role"]):
+                st.markdown(msg["content"])
+
+        if prompt := st.chat_input("Type your answer here..."):
+            st.session_state.chat_history.append({"role": "user", "content": prompt})
+            with st.chat_message("user"):
+                st.markdown(prompt)
+
+            with st.chat_message("assistant"):
+                with st.spinner("Thinking..."):
+                    history_str = "\n".join([f"{m['role']}: {m['content']}" for m in st.session_state.chat_history])
+                    current_subtopic = subtopics[st.session_state.current_subtopic_idx]
+                    next_subtopic = subtopics[st.session_state.current_subtopic_idx + 1] if st.session_state.current_subtopic_idx + 1 < len(subtopics) else "None"
+                    
+                    chat_prompt = f"""You are a 1-on-1 MOE tutor. Context: {st.session_state.textbook_text}
+                    Current Sub-topic: "{current_subtopic}". Next (DO NOT TEACH YET): "{next_subtopic}".
+                    Conversation: {history_str}
+                    RULES: If correct, praise and teach {next_subtopic}. If wrong, gently correct and ask a similar question."""
+                    
+                    response = ask_ai(chat_prompt)
+                    if "move to" in response.lower() and next_subtopic != "None":
+                        st.session_state.current_subtopic_idx += 1
+                    st.session_state.chat_history.append({"role": "assistant", "content": response})
+                    st.markdown(response)
 
     # --- TEST MODE ---
     elif st.session_state.mode == "test":
@@ -236,7 +311,6 @@ else:
                 subtopics = ", ".join(SYLLABUS.get(chap, []))
                 prompt = f"""Here is material from Richard's textbook:
                 {context_text}
-                
                 The syllabus for this chapter is strictly: {subtopics}.
                 Generate exactly 10 multiple-choice questions. Output ONLY a valid JSON array: [{{"question": "...", "options": ["A) ...", "B) ..."], "answer": "A"}}]
                 """
@@ -282,14 +356,10 @@ else:
             wrong_questions = []
             
             for i, q in enumerate(test_data):
-                if st.session_state.answers[i].startswith(q['answer']): 
-                    score += 1
-                else:
-                    wrong_questions.append((i, q))
+                if st.session_state.answers[i].startswith(q['answer']): score += 1
+                else: wrong_questions.append((i, q))
             
             percentage = (score / len(test_data)) * 100
-            
-            # 1. SAVE MASTERY & TIME
             duration_mins = round((time.time() - st.session_state.test_start_time) / 60, 1)
             base_xp = (score * 2) + 10
             
@@ -303,18 +373,14 @@ else:
                 st.balloons()
                 st.info(f"🏅 **MASTERY ACHIEVED!** {chap} is now marked as MASTERED.")
             
-            # 2. THE RECOVERY LOOP
             if wrong_questions:
                 st.divider()
                 st.subheader("🔍 Recovery Mode: Fix Your Mistakes")
-                st.write("You must get the similar question right to fully complete this test.")
-                
                 for idx, q_data in wrong_questions:
                     st.markdown(f"**Original Question:** {q_data['question']}")
                     correct_opt = next((opt for opt in q_data['options'] if opt.startswith(q_data['answer'])), q_data['answer'])
                     st.error(f"You answered: {st.session_state.answers[idx]} | Correct: {correct_opt}")
                     
-                    # Generate a similar question
                     rec_key = f"rec_{idx}"
                     if rec_key not in st.session_state:
                         with st.spinner("Generating a similar question..."):
