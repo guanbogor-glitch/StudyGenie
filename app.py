@@ -1,5 +1,6 @@
 import streamlit as st
 import gspread
+from oauth2client.service_account import ServiceAccountCredentials
 from google import genai
 from google.genai import types
 import os
@@ -49,7 +50,6 @@ def get_cloud_clients():
         bucket = storage_client.bucket("studygenie-materials-guan")
         return db_fs, bucket
     except Exception as e:
-        print(f"Firestore/Storage setup failed: {e}")
         return None, None
 
 db_fs, bucket = get_cloud_clients()
@@ -58,37 +58,29 @@ db_fs, bucket = get_cloud_clients()
 def get_sheets():
     try:
         creds_dict = dict(st.secrets["gcp_service_account"])
-        client = gspread.service_account_from_dict(creds_dict)
+        scope = ["https://spreadsheets.google.com/feeds", "https://www.googleapis.com/auth/drive"]
+        creds = ServiceAccountCredentials.from_json_keyfile_dict(creds_dict, scope)
+        client = gspread.authorize(creds)
         spreadsheet = client.open_by_key("1Lo-X7A7y0UTgCJqDTiDp87YHtohxOLJF3_qnkvGvXOA")
         return spreadsheet.worksheet("Progress"), spreadsheet.worksheet("Work_Log")
-    except Exception as e:
-        print(f"Google Sheets setup failed: {e}")
-        return None, None
+    except: return None, None
 
 progress_sheet, work_log_sheet = get_sheets()
-try:
-    api_key = st.secrets["GEMINI_API_KEY"]
-except Exception:
-    st.error("GEMINI_API_KEY is missing. Add it to Streamlit secrets (.streamlit/secrets.toml or the app's Secrets settings).")
-    st.stop()
+api_key = st.secrets["GEMINI_API_KEY"]
 client = genai.Client(api_key=api_key)
 
-# --- THE ANTI-LOOP AI ENGINE ---
 def ask_ai(prompt, config=None):
     models_to_try = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-flash-latest"]
     max_retries = 3
-    last_error = None
-
     for model_name in models_to_try:
         for attempt in range(max_retries):
             try:
                 response = client.models.generate_content(model=model_name, contents=prompt, config=config)
                 return response.text
             except Exception as e:
-                last_error = e
                 time.sleep(2 ** attempt)
                 continue
-    raise Exception(f"AI is temporarily unavailable. Last error: {last_error}")
+    raise Exception("AI is temporarily unavailable. Please try again.")
 
 # ==========================================
 # 3. XP & HELPER FUNCTIONS
@@ -104,15 +96,8 @@ else: level, badge = "Level 3: Scholar 🧠", "🥇 Gold Master"
 
 def save_progress(new_xp):
     if progress_sheet and not st.session_state.get('test_mode'):
-        try: progress_sheet.update(range_name='B2', values=[[new_xp]])
-        except Exception as e: print(f"Saving XP failed: {e}")
-
-def log_firestore_mistake(subject, question, correct, user_ans):
-    if db_fs and not st.session_state.get('test_mode'):
-        db_fs.collection("Mistakes").add({
-            "date": datetime.now(), "subject": subject, 
-            "question": question, "correct_answer": correct, "user_answer": user_ans
-        })
+        try: progress_sheet.update('B2', [[new_xp]])
+        except: pass
 
 def log_firestore_work(activity, subject, chapter, score, xp_earned):
     if db_fs and not st.session_state.get('test_mode'):
@@ -160,7 +145,7 @@ if st.session_state.get("is_dev") and not st.session_state.get("test_mode"):
         mistakes = db_fs.collection("Mistakes").order_by("date", direction=firestore.Query.DESCENDING).limit(10).stream()
         for m in mistakes:
             data = m.to_dict()
-            with st.expander(f"❌ {(data.get('question') or '')[:50]}..."):
+            with st.expander(f"❌ {data.get('question')[:50]}..."):
                 st.write(f"**Richard's Answer:** {data.get('user_answer')}")
                 st.write(f"**Correct Answer:** {data.get('correct_answer')}")
 
@@ -190,8 +175,7 @@ else:
                 if st.button("▶️ Resume Learning"):
                     st.session_state.current_test = s_data['test_data']
                     st.session_state.q_idx = s_data['q_idx']
-                    # DECODE THE ANSWERS FROM JSON STRING
-                    st.session_state.answers = {int(k): v for k, v in json.loads(s_data['answers']).items()}
+                    st.session_state.answers = json.loads(s_data['answers'])
                     st.session_state.session_id = s.id
                     st.session_state.test_info = (s_data['subject'], "Sec 2A", s_data['chapter'])
                     st.session_state.mode = "test"
@@ -227,13 +211,19 @@ else:
         # 1. GENERATE TEST
         if st.session_state.get("test_results") is None and st.session_state.get("current_test") is None:
             st.header("📝 Generating your test...")
-            with st.spinner("Teacher is preparing questions..."):
-                context_text = "Standard MOE Sec 2 questions."
+            with st.spinner("Teacher is preparing 10 questions..."):
+                context_text = f"Standard MOE Sec 2 {subj} questions."
                 if db_fs:
-                    docs = db_fs.collection("materials").where("chapter", "==", chap).limit(1).stream()
+                    # FIXED: Strictly filter by Subject AND Chapter
+                    docs = db_fs.collection("materials").where("subject", "==", subj).where("chapter", "==", chap).limit(1).stream()
                     for d in docs: context_text = d.to_dict().get("extracted_text", context_text)
                 
-                prompt = f"""Generate 5 questions for {chap}. Use JSON: [{{"question": "...", "options": ["A) ...", "B) ..."], "answer": "A"}}]"""
+                # FIXED: Restored to 10 questions
+                prompt = f"""Here is material from Richard's textbook:
+                {context_text}
+                
+                Generate exactly 10 multiple-choice questions for {subj} - {chap}. 
+                Output ONLY a valid JSON array: [{{"question": "...", "options": ["A) ...", "B) ..."], "answer": "A"}}]"""
                 
                 try:
                     config = types.GenerateContentConfig(response_mime_type="application/json")
@@ -260,12 +250,11 @@ else:
                 ans = st.radio("Select an answer:", ["--- Select ---"] + q_data['options'], key=f"radio_{curr_idx}")
                 st.session_state.answers[curr_idx] = ans
                 
-                # SAVE SESSION TO FIRESTORE (FIXED: CONVERT DICT TO JSON STRING)
                 if db_fs and not st.session_state.get('test_mode'):
                     db_fs.collection("Sessions").document(st.session_state.session_id).set({
                         "status": "active", "subject": subj, "chapter": chap,
                         "test_data": test_data, "q_idx": curr_idx, 
-                        "answers": json.dumps(st.session_state.answers), # <-- FIXED
+                        "answers": json.dumps(st.session_state.answers),
                         "date": datetime.now()
                     })
                 
@@ -276,14 +265,6 @@ else:
                         st.session_state.q_idx += 1
                         st.rerun()
                     else:
-                        # Score and save ONCE, here, not on the results page (which reruns on every click)
-                        score = sum(1 for i, q in enumerate(test_data)
-                                    if st.session_state.answers.get(i, "").startswith(q['answer']))
-                        earned = (score * 2) + 10
-                        save_progress(xp + earned)
-                        log_firestore_work("Test", subj, chap, f"{score}/{total_q}", earned)
-                        st.session_state.score = score
-                        st.session_state.earned_xp = earned
                         st.session_state.test_results = True
                         if db_fs and not st.session_state.get('test_mode'):
                             db_fs.collection("Sessions").document(st.session_state.session_id).delete()
@@ -293,7 +274,15 @@ else:
         else:
             st.header("📊 Results")
             test_data = st.session_state.current_test
-            st.success(f"You scored {st.session_state.score}/{len(test_data)} and earned {st.session_state.earned_xp} XP!")
+            score = 0
+            for i, q in enumerate(test_data):
+                if st.session_state.answers[i].startswith(q['answer']): score += 1
+            
+            base_xp = (score * 2) + 10
+            save_progress(xp + base_xp)
+            log_firestore_work("Test", subj, chap, f"{score}/{len(test_data)}", base_xp)
+            
+            st.success(f"You scored {score}/{len(test_data)} and earned {base_xp} XP!")
             
             if st.button("Return Home"):
                 st.session_state.mode = "home"
