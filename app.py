@@ -162,28 +162,65 @@ with st.sidebar:
             st.session_state.is_student = False
 
 # ==========================================
-# 5. PARENT DASHBOARD
+# 5. PARENT DASHBOARD (Phase 3: Analytics)
 # ==========================================
 if st.session_state.get("is_dev") and not st.session_state.get("test_mode"):
     st.header("👨‍💻 Parent Dashboard")
     
     if db_fs:
-        st.subheader("📈 Topic Mastery")
-        mastery_docs = db_fs.collection("Mastery").stream()
-        for m in mastery_docs:
-            data = m.to_dict()
-            color = "green" if data['status'] == "MASTERED" else "orange"
-            st.markdown(f"**{data['subject']} - {data['chapter']}**: :{color}[{data['status']}] (Last Score: {data['last_score']}%)")
-            
-        st.divider()
-        st.subheader("❌ Recent Mistakes (Recovery Log)")
-        mistakes = db_fs.collection("Mistakes").order_by("date", direction=firestore.Query.DESCENDING).limit(10).stream()
-        for m in mistakes:
-            data = m.to_dict()
-            recovered = "✅ Recovered" if data.get('recovered_successfully') else "❌ Not Recovered"
-            with st.expander(f"{data.get('question')[:50]}... - {recovered}"):
-                st.write(f"**First Answer:** {data.get('first_answer')}")
-                st.write(f"**Correct Answer:** {data.get('correct_answer')}")
+        # Fetch Work Log data for charts
+        logs_ref = db_fs.collection("Work_Log").order_by("date").stream()
+        logs_data = []
+        for log in logs_ref:
+            d = log.to_dict()
+            d['date_str'] = d['date'].strftime("%d %b %H:%M")
+            logs_data.append(d)
+        
+        df_logs = pd.DataFrame(logs_data)
+        
+        # Create 3 Tabs for the Parent Dashboard
+        tab1, tab2, tab3 = st.tabs(["📈 Visual Analytics", "🏆 Topic Mastery", "❌ Recent Mistakes"])
+        
+        with tab1:
+            st.subheader("Learning Analytics")
+            if not df_logs.empty:
+                # Convert string score "8/10" to integer percentage
+                def parse_score(s):
+                    try:
+                        num, den = s.split('/')
+                        return (int(num) / int(den)) * 100
+                    except:
+                        return 0
+                
+                df_logs['Score %'] = df_logs['score'].apply(parse_score)
+                
+                col1, col2 = st.columns(2)
+                with col1:
+                    fig_score = px.line(df_logs, x='date_str', y='Score %', title="Test Accuracy Over Time (%)", markers=True)
+                    st.plotly_chart(fig_score, use_container_width=True)
+                with col2:
+                    fig_time = px.bar(df_logs, x='date_str', y='duration_mins', title="Time Spent per Test (Minutes)")
+                    st.plotly_chart(fig_time, use_container_width=True)
+            else:
+                st.info("No test data logged yet. Complete a test to see charts.")
+                
+        with tab2:
+            st.subheader("📈 Topic Mastery Status")
+            mastery_docs = db_fs.collection("Mastery").stream()
+            for m in mastery_docs:
+                data = m.to_dict()
+                color = "green" if data['status'] == "MASTERED" else "orange"
+                st.markdown(f"**{data['subject']} - {data['chapter']}**: :{color}[{data['status']}] (Last Score: {data['last_score']}%)")
+                
+        with tab3:
+            st.subheader("❌ Recent Mistakes (Recovery Log)")
+            mistakes = db_fs.collection("Mistakes").order_by("date", direction=firestore.Query.DESCENDING).limit(10).stream()
+            for m in mistakes:
+                data = m.to_dict()
+                recovered = "✅ Recovered" if data.get('recovered_successfully') else "❌ Not Recovered"
+                with st.expander(f"{data.get('question')[:50]}... - {recovered}"):
+                    st.write(f"**First Answer:** {data.get('first_answer')}")
+                    st.write(f"**Correct Answer:** {data.get('correct_answer')}")
 
 # ==========================================
 # 6. STUDENT VIEW
