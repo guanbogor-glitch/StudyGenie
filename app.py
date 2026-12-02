@@ -450,7 +450,7 @@ with col_v2:
                     st.markdown(response)
 
     # --- TEST MODE ---
-    if st.session_state.mode == "test":
+    elif st.session_state.mode == "test":
         subj, book, chap = st.session_state.test_info
         
         if st.button("⬅️ Exit Test"):
