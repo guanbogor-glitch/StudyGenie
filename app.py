@@ -182,17 +182,44 @@ if st.session_state.get("is_dev") and not st.session_state.get("test_mode"):
         tab1, tab2, tab3 = st.tabs(["📈 Visual Analytics", "🏆 Topic Mastery", "❌ Recent Mistakes"])
         
         with tab1:
-            st.subheader("Learning Analytics")
-            if not df_logs.empty:
-                # Convert string score "8/10" to integer percentage
-                def parse_score(s):
-                    try:
-                        num, den = s.split('/')
-                        return (int(num) / int(den)) * 100
-                    except:
-                        return 0
-                
-                df_logs['Score %'] = df_logs['score'].apply(parse_score)
+    st.subheader("Learning Analytics")
+    if not df_logs.empty:
+        # Convert string score "8/10" to integer percentage
+        def parse_score(s):
+            try:
+                num, den = s.split('/')
+                return (int(num) / int(den)) * 100
+            except:
+                return 0
+        
+        df_logs['Score %'] = df_logs['score'].apply(parse_score)
+        
+        # --- CALCULATE LEARNING BEHAVIOUR SCORE ---
+        # 1. Average Score (Max 40 points)
+        avg_score = df_logs['Score %'].mean()
+        score_points = (avg_score / 100) * 40
+        
+        # 2. Recovery Rate (Max 30 points)
+        mistakes_docs = db_fs.collection("Mistakes").stream()
+        total_mistakes = 0
+        recovered_mistakes = 0
+        for m in mistakes_docs:
+            total_mistakes += 1
+            if m.to_dict().get('recovered_successfully'): recovered_mistakes += 1
+        
+        recovery_rate = (recovered_mistakes / total_mistakes) if total_mistakes > 0 else 1.0
+        recovery_points = recovery_rate * 30
+        
+        # 3. Consistency (Max 30 points) - Did he study on different days?
+        unique_days = len(set(df_logs['date'].dt.date))
+        consistency_points = min((unique_days / 3) * 30, 30) # 3 days = full marks
+        
+        behaviour_score = int(score_points + recovery_points + consistency_points)
+        
+        st.markdown(f"### 🌟 Learning Behaviour Score: **{behaviour_score}/100**")
+        st.caption(f"Score based on Accuracy ({int(score_points)}/40), Mistake Recovery ({int(recovery_points)}/30), and Consistency ({int(consistency_points)}/30).")
+        st.divider()
+        # ------------------------------------------
                 
                 col1, col2 = st.columns(2)
                 with col1:
