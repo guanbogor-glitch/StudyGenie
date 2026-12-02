@@ -317,7 +317,7 @@ with tab4:
 # ==========================================
 # 6. STUDENT VIEW
 # ==========================================
-elif st.session_state.get("is_student") or st.session_state.get("test_mode"):
+if st.session_state.get("is_student") or st.session_state.get("test_mode"):
     if st.session_state.get("test_mode"):
         st.warning("🧪 **TEST MODE ACTIVE.** Progress will not be saved.")
         
