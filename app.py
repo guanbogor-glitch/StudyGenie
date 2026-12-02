@@ -366,7 +366,7 @@ st.write("Spend your XP on real-life rewards! (Requires Parent Approval).")
 
 col_v1, col_v2 = st.columns(2)
 with col_v1:
-    if st.button("🎮 Redeem 1 Hour Gaming (Cost: 50 XP)", use_container_width=True):
+    if st.button("🎮 Redeem 1 Hour Gaming (Cost: 250 XP)", use_container_width=True):
         if xp >= 50:
             db_fs.collection("Redemptions").add({
                 "reward_name": "1 Hour Gaming", "cost": 250, 
@@ -378,7 +378,7 @@ with col_v1:
             st.error("Not enough XP!")
             
 with col_v2:
-    if st.button("🍔 Redeem Fast Food Meal (Cost: 150 XP)", use_container_width=True):
+    if st.button("🍔 Redeem Fast Food Meal (Cost: 350 XP)", use_container_width=True):
         if xp >= 350:
             db_fs.collection("Redemptions").add({
                 "reward_name": "Fast Food Meal", "cost": 150, 
@@ -450,7 +450,7 @@ with col_v2:
                     st.markdown(response)
 
     # --- TEST MODE ---
-    elif st.session_state.mode == "test":
+    if st.session_state.mode == "test":
         subj, book, chap = st.session_state.test_info
         
         if st.button("⬅️ Exit Test"):
