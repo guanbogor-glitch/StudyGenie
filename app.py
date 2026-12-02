@@ -278,7 +278,7 @@ if st.session_state.get("is_dev") and not st.session_state.get("test_mode"):
                 with st.expander(f"{data.get('question')[:50]}... - {recovered}"):
                     st.write(f"**First Answer:** {data.get('first_answer')}")
                     st.write(f"**Correct Answer:** {data.get('correct_answer')}")
-        with tab4:
+with tab4:
     st.subheader("🎁 Reward Redemptions")
     st.write("Approve or reject Richard's reward requests. XP will only be deducted upon approval.")
     try:
