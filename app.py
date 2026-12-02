@@ -181,6 +181,43 @@ if st.session_state.get("is_dev") and not st.session_state.get("test_mode"):
         # Create 3 Tabs for the Parent Dashboard
         tab1, tab2, tab3 = st.tabs(["📈 Visual Analytics", "🏆 Topic Mastery", "❌ Recent Mistakes"])
         
+        # --- AI WEEKLY REPORT GENERATOR ---
+st.subheader("🤖 AI Tutor Report")
+st.write("Click below to have the AI analyze Richard's recent data and generate a personalized report.")
+if st.button("Generate AI Report"):
+    with st.spinner("AI is analyzing Richard's learning history..."):
+        try:
+            # Pull recent mistakes and work log for the AI to read
+            recent_mistakes = list(db_fs.collection("Mistakes").order_by("date", direction=firestore.Query.DESCENDING).limit(5).stream())
+            mistakes_text = ""
+            for m in recent_mistakes:
+                d = m.to_dict()
+                mistakes_text += f"- Question: {d.get('question')} | Wrong Answer: {d.get('first_answer')} | Recovered: {d.get('recovered_successfully')}\n"
+            
+            recent_tests = list(db_fs.collection("Work_Log").order_by("date", direction=firestore.Query.DESCENDING).limit(5).stream())
+            tests_text = ""
+            for t in recent_tests:
+                d = t.to_dict()
+                tests_text += f"- Score: {d.get('score')} | Time: {d.get('duration_mins')} mins | Date: {d.get('date').strftime('%d %b')}\n"
+            
+            prompt = f"""You are an AI EdTech tutor writing a short weekly report for Richard's parents.
+            Here are his recent test scores: \n{tests_text}
+            Here are his recent mistakes: \n{mistakes_text}
+            
+            Write a short, 2-paragraph report. 
+            Paragraph 1: Summarize his performance (mention his effort and mistake recovery).
+            Paragraph 2: Give 2 actionable pieces of advice for the parent to help him improve.
+            Use a supportive and professional tone."""
+            
+            report = ask_ai(prompt)
+            st.info(report)
+        except Exception as e:
+            st.error(f"Could not generate report: {e}")
+
+st.divider()
+# -----------------------------------
+
+with tab1:
         with tab1:
             st.subheader("Learning Analytics")
             if not df_logs.empty:
