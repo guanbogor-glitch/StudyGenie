@@ -214,7 +214,7 @@ if st.session_state.get("is_dev") and not st.session_state.get("test_mode"):
         # -----------------------------------
 
         # Create 3 Tabs for the Parent Dashboard
-        tab1, tab2, tab3 = st.tabs(["📈 Visual Analytics", "🏆 Topic Mastery", "❌ Recent Mistakes"])
+        tab1, tab2, tab3, tab4 = st.tabs(["📈 Visual Analytics", "🏆 Topic Mastery", "❌ Recent Mistakes", "🎁 Reward Approvals"])
         
         with tab1:
             st.subheader("Learning Analytics")
@@ -278,6 +278,42 @@ if st.session_state.get("is_dev") and not st.session_state.get("test_mode"):
                 with st.expander(f"{data.get('question')[:50]}... - {recovered}"):
                     st.write(f"**First Answer:** {data.get('first_answer')}")
                     st.write(f"**Correct Answer:** {data.get('correct_answer')}")
+        with tab4:
+    st.subheader("🎁 Reward Redemptions")
+    st.write("Approve or reject Richard's reward requests. XP will only be deducted upon approval.")
+    try:
+        redemptions = db_fs.collection("Redemptions").where("status", "==", "pending").stream()
+        has_pending = False
+        for r in redemptions:
+            has_pending = True
+            r_data = r.to_dict()
+            st.warning(f"**Richard requested:** {r_data.get('reward_name')} (Cost: {r_data.get('cost')} XP)")
+            
+            col1, col2 = st.columns(2)
+            with col1:
+                if st.button("✅ Approve", key=f"app_{r.id}"):
+                    # 1. Update status to approved
+                    db_fs.collection("Redemptions").document(r.id).update({"status": "approved"})
+                    
+                    # 2. Deduct XP from Google Sheets
+                    try:
+                        current_xp_val = int(progress_sheet.row_values(2)[1])
+                        new_xp_val = max(0, current_xp_val - r_data.get('cost'))
+                        progress_sheet.update('B2', [[new_xp_val]])
+                    except: pass
+                    
+                    st.success("Approved!")
+                    st.rerun()
+            with col2:
+                if st.button("❌ Reject", key=f"rej_{r.id}"):
+                    db_fs.collection("Redemptions").document(r.id).update({"status": "rejected"})
+                    st.error("Rejected.")
+                    st.rerun()
+                    
+        if not has_pending:
+            st.info("No pending redemptions.")
+    except Exception as e:
+        st.error("Could not load redemptions.")
 # ==========================================
 # 6. STUDENT VIEW
 # ==========================================
@@ -324,6 +360,32 @@ elif st.session_state.get("is_student") or st.session_state.get("test_mode"):
                 st.session_state.session_id = str(uuid.uuid4())
                 st.session_state.test_start_time = time.time()
                 st.rerun()
+st.divider()
+st.subheader("🎁 The Rewards Vault")
+st.write("Spend your XP on real-life rewards! (Requires Parent Approval).")
+
+col_v1, col_v2 = st.columns(2)
+with col_v1:
+    if st.button("🎮 Redeem 1 Hour Gaming (Cost: 50 XP)", use_container_width=True):
+        if xp >= 50:
+            db_fs.collection("Redemptions").add({
+                "reward_name": "1 Hour Gaming", "cost": 50, 
+                "status": "pending", "date": datetime.now()
+            })
+            st.success("Request sent to Dad! Wait for approval.")
+        else:
+            st.error("Not enough XP!")
+            
+with col_v2:
+    if st.button("🍔 Redeem Fast Food Meal (Cost: 150 XP)", use_container_width=True):
+        if xp >= 150:
+            db_fs.collection("Redemptions").add({
+                "reward_name": "Fast Food Meal", "cost": 150, 
+                "status": "pending", "date": datetime.now()
+            })
+            st.success("Request sent to Dad! Wait for approval.")
+        else:
+            st.error("Not enough XP!")
 
     # --- 1-ON-1 TEACHING MODE ---
     elif st.session_state.mode == "study_chat":
