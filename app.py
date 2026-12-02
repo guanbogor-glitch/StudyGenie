@@ -369,26 +369,28 @@ with col_v1:
     if st.button("🎮 Redeem 1 Hour Gaming (Cost: 50 XP)", use_container_width=True):
         if xp >= 50:
             db_fs.collection("Redemptions").add({
-                "reward_name": "1 Hour Gaming", "cost": 50, 
+                "reward_name": "1 Hour Gaming", "cost": 250, 
                 "status": "pending", "date": datetime.now()
             })
             st.success("Request sent to Dad! Wait for approval.")
+            st.rerun()
         else:
             st.error("Not enough XP!")
             
 with col_v2:
     if st.button("🍔 Redeem Fast Food Meal (Cost: 150 XP)", use_container_width=True):
-        if xp >= 150:
+        if xp >= 350:
             db_fs.collection("Redemptions").add({
                 "reward_name": "Fast Food Meal", "cost": 150, 
                 "status": "pending", "date": datetime.now()
             })
             st.success("Request sent to Dad! Wait for approval.")
+            st.rerun()
         else:
             st.error("Not enough XP!")
 
     # --- 1-ON-1 TEACHING MODE ---
-    elif st.session_state.mode == "study_chat":
+    elif st.session_state.get("mode") == "study_chat":
         subj, book, chap = st.session_state.study_info
         subtopics = SYLLABUS[chap]
         
