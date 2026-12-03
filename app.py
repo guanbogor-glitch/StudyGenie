@@ -30,13 +30,66 @@ st.markdown("""
 st.title("🚀 Richard's StudyGenie AI")
 
 # ==========================================
-# 1. SYLLABUS MAP
+# 1. MASTER CURRICULUM MAP
 # ==========================================
-SYLLABUS = {
-    "Ch 1": ["1.1 Equations of straight lines", "1.2 Graphs of linear equations (ax + by = k)", "1.3 Graphical method", "1.4 Algebraic methods", "1.5 Real-world applications"],
-    "Ch 2": ["2.1 Simple inequalities", "2.2 Solving simple linear inequalities", "2.3 Solving problems"],
+CURRICULUM = {
+    "Mathematics": {
+        "Sec 2A": {
+            "Ch 1: Linear Graphs & Simultaneous Equations": [
+                "1.1 Equations of straight lines", 
+                "1.2 Graphs of linear equations in the form ax + by = k", 
+                "1.3 Solving simultaneous linear equations using graphical method", 
+                "1.4 Solving simultaneous linear equations using algebraic methods", 
+                "1.5 Applications of simultaneous equations in real-world contexts"
+            ],
+            "Ch 2: Linear Inequalities": [
+                "2.1 Simple inequalities", 
+                "2.2 Solving simple linear inequalities", 
+                "2.3 Solving problems involving linear inequalities"
+            ],
+            "Ch 3: Expansion & Factorisation of Algebraic Expressions": [
+                "3.1 Addition and subtraction of quadratic expressions", 
+                "3.2 Expansion of algebraic expressions of the form (a + b)(c + d)", 
+                "3.3 Expansion of quadratic expressions", 
+                "3.4 Factorisation of quadratic expressions", 
+                "3.5 Factorisation of algebraic expressions into the form (a + b)(c + d)"
+            ],
+            "Ch 4: Expansion & Factorisation using Special Identities": [
+                "4.1 Expansion using special algebraic identities", 
+                "4.2 Factorisation using special algebraic identities"
+            ],
+            "Ch 5: Quadratic Equations & Graphs": [
+                "5.1 Solving quadratic equations by factorisation", 
+                "5.2 Quadratic functions and graphs"
+            ],
+            "Ch 6: Algebraic Fractions & Formulae": [
+                "6.1 Algebraic fractions", 
+                "6.2 Multiplication and division of algebraic fractions", 
+                "6.3 Addition and subtraction of algebraic fractions", 
+                "6.4 Solving equations involving algebraic fractions", 
+                "6.5 Manipulation of algebraic formulae"
+            ],
+            "Ch 7: Direct & Inverse Proportions": [
+                "7.1 Direct proportion", 
+                "7.2 Algebraic and graphical representations of direct proportion", 
+                "7.3 Other forms of direct proportion", 
+                "7.4 Inverse proportion", 
+                "7.5 Algebraic and graphical representations of inverse proportion", 
+                "7.6 Other forms of inverse proportion"
+            ]
+        },
+        "Sec 2B": {
+            # You can fill this in later when you have the 2B contents
+            "Ch 8: Dummy Chapter": ["8.1 Dummy Topic"] 
+        }
+    },
+    "Science": {
+        "Sec 2A": {
+            # You can fill this in later when you have the Science contents
+            "Ch 1: Dummy Science Chapter": ["1.1 Dummy Topic"]
+        }
+    }
 }
-
 # ==========================================
 # 2. DATABASE CONNECTIONS
 # ==========================================
@@ -318,13 +371,17 @@ if st.session_state.get("is_dev") and not st.session_state.get("test_mode"):
         with tab5:
             st.subheader("📚 Upload Materials")
             st.write("Upload PDFs to Firestore/GCS. The AI will extract the text to generate tests.")
-            col1, col2 = st.columns(2)
+            col1, col2, col3 = st.columns(3)
             with col1:
-                subject = st.selectbox("Subject:", ["Mathematics", "Science", "English"])
-                book_level = st.selectbox("Book / Level:", ["Sec 2A", "Sec 2B", "Sec 1 Review"])
+                up_subject = st.selectbox("Upload Subject:", list(CURRICULUM.keys()))
             with col2:
-                chapter = st.selectbox("Chapter:", list(SYLLABUS.keys()) + ["All Chapters"])
-                mat_type = st.radio("Type:", ["Knowledge Base (Textbook)", "Question Bank (Exam Papers)"])
+                up_book = st.selectbox("Upload Book:", list(CURRICULUM[up_subject].keys()))
+            with col3:
+                up_chapter = st.selectbox("Upload Chapter:", list(CURRICULUM[up_subject][up_book].keys()))
+                
+            mat_type = st.radio("Type:", ["Knowledge Base (Textbook)", "Question Bank (Exam Papers)"])
+            
+            # ... (rest of the upload code, just change subject/book/chapter to up_subject/up_book/up_chapter)
                 
             uploaded_files = st.file_uploader("Upload PDFs", type=["pdf"], accept_multiple_files=True)
             
@@ -372,8 +429,12 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
     if st.session_state.get("mode") == "home":
         st.write("Welcome Richard! Choose your study mode:")
         
-        subj = st.selectbox("Subject:", ["Mathematics", "Science"])
-        chap = st.selectbox("Chapter:", list(SYLLABUS.keys()))
+        subj = st.selectbox("Subject:", list(CURRICULUM.keys()))
+        book = st.selectbox("Book:", list(CURRICULUM[subj].keys()))
+        chap = st.selectbox("Chapter:", list(CURRICULUM[subj][book].keys()))
+
+        # Dynamically get the subtopics for the selected chapter
+        subtopics = CURRICULUM[subj][book][chap]
         
         col1, col2, col3 = st.columns(3)
         with col1:
@@ -455,71 +516,71 @@ if not has_pending:
                 st.rerun()
             else:
                 st.error("Not enough XP!")
-    # --- 1-ON-1 TEACHING MODE ---
-    elif st.session_state.get("mode") == "study_chat":
-        subj, book, chap = st.session_state.study_info
-        subtopics = SYLLABUS[chap]
+# --- 1-ON-1 TEACHING MODE ---
+elif st.session_state.get("mode") == "study_chat":
+    subj, book, chap = st.session_state.study_info
+    subtopics = SYLLABUS[chap]
+    
+    st.header(f"🧑‍🏫 1-on-1 Lesson: {subj} {book} {chap}")
+    if st.button("⬅️ Exit Lesson"):
+        st.session_state.mode = "home"
+        st.rerun()
         
-        st.header(f"🧑‍🏫 1-on-1 Lesson: {subj} {book} {chap}")
-        if st.button("⬅️ Exit Lesson"):
-            st.session_state.mode = "home"
-            st.rerun()
+    if not st.session_state.study_started:
+        with st.spinner("Teacher is finding the sub-topics..."):
+            context_text = ""
+            docs = db_fs.collection("materials").where("subject", "==", subj).where("chapter", "==", chap).stream()
+            for doc in docs: context_text += doc.to_dict().get("extracted_text", "")
             
-        if not st.session_state.study_started:
-            with st.spinner("Teacher is finding the sub-topics..."):
-                context_text = ""
-                docs = db_fs.collection("materials").where("subject", "==", subj).where("chapter", "==", chap).stream()
-                for doc in docs: context_text += doc.to_dict().get("extracted_text", "")
+            if len(context_text) < 100:
+                st.error("No textbook material found. Please ask Dad to upload the PDF.")
+            else:
+                st.session_state.textbook_text = context_text[:8000]
+                current_subtopic = subtopics[0]
+                initial_prompt = f"""You are a patient, fun 1-on-1 MOE tutor for Richard. 
+                    Textbook Context: {st.session_state.textbook_text}
+                    
+                    TASK:
+                    1. Look at the Table of Contents in the text above. Find the VERY FIRST sub-topic (e.g., 1.1 Equations of straight lines).
+                    2. Explain the concept using a simple analogy. 
+                    3. IMPORTANT: Draw a simple text-based graph (ASCII art) or diagram to help him visualize it. 
+                    4. End by asking Richard ONE simple question."""
+                try:
+                    first_response = ask_ai(initial_prompt)
+                    st.session_state.chat_history.append({"role": "assistant", "content": first_response})
+                except Exception as e:
+                    st.error(f"Failed to load lesson. Error: {e}")
+                st.session_state.study_started = True
+                st.rerun()
+
+    for msg in st.session_state.chat_history:
+        with st.chat_message(msg["role"]):
+            st.markdown(msg["content"])
+
+    if prompt := st.chat_input("Type your answer here..."):
+        st.session_state.chat_history.append({"role": "user", "content": prompt})
+        with st.chat_message("user"):
+            st.markdown(prompt)
+
+        with st.chat_message("assistant"):
+            with st.spinner("Thinking..."):
+                history_str = "\n".join([f"{m['role']}: {m['content']}" for m in st.session_state.chat_history])
+                current_subtopic = subtopics[st.session_state.current_subtopic_idx]
+                next_subtopic = subtopics[st.session_state.current_subtopic_idx + 1] if st.session_state.current_subtopic_idx + 1 < len(subtopics) else "None"
                 
-                if len(context_text) < 100:
-                    st.error("No textbook material found. Please ask Dad to upload the PDF.")
-                else:
-                    st.session_state.textbook_text = context_text[:8000]
-                    current_subtopic = subtopics[0]
-                    initial_prompt = f"""You are a patient, fun 1-on-1 MOE tutor for Richard. 
-                        Textbook Context: {st.session_state.textbook_text}
-                        
-                        TASK:
-                        1. Look at the Table of Contents in the text above. Find the VERY FIRST sub-topic (e.g., 1.1 Equations of straight lines).
-                        2. Explain the concept using a simple analogy. 
-                        3. IMPORTANT: Draw a simple text-based graph (ASCII art) or diagram to help him visualize it. 
-                        4. End by asking Richard ONE simple question."""
-                    try:
-                        first_response = ask_ai(initial_prompt)
-                        st.session_state.chat_history.append({"role": "assistant", "content": first_response})
-                    except Exception as e:
-                        st.error(f"Failed to load lesson. Error: {e}")
-                    st.session_state.study_started = True
-                    st.rerun()
-
-        for msg in st.session_state.chat_history:
-            with st.chat_message(msg["role"]):
-                st.markdown(msg["content"])
-
-        if prompt := st.chat_input("Type your answer here..."):
-            st.session_state.chat_history.append({"role": "user", "content": prompt})
-            with st.chat_message("user"):
-                st.markdown(prompt)
-
-            with st.chat_message("assistant"):
-                with st.spinner("Thinking..."):
-                    history_str = "\n".join([f"{m['role']}: {m['content']}" for m in st.session_state.chat_history])
-                    current_subtopic = subtopics[st.session_state.current_subtopic_idx]
-                    next_subtopic = subtopics[st.session_state.current_subtopic_idx + 1] if st.session_state.current_subtopic_idx + 1 < len(subtopics) else "None"
-                    
-                    chat_prompt = f"""You are a 1-on-1 MOE tutor. Context: {st.session_state.textbook_text}
-                        Current Sub-topic: "{current_subtopic}". Next (DO NOT TEACH YET): "{next_subtopic}".
-                        Conversation: {history_str}
-                        RULES: 
-                        1. If he is correct, praise him and teach {next_subtopic}. Include a text-based graph if relevant.
-                        2. If he is wrong, gently correct him (e.g., "Almost! You forgot to..."). Then ask a similar question.
-                        3. Keep it conversational and encouraging."""
-                    
-                    response = ask_ai(chat_prompt)
-                    if "move to" in response.lower() and next_subtopic != "None":
-                        st.session_state.current_subtopic_idx += 1
-                    st.session_state.chat_history.append({"role": "assistant", "content": response})
-                    st.markdown(response)
+                chat_prompt = f"""You are a 1-on-1 MOE tutor. Context: {st.session_state.textbook_text}
+                    Current Sub-topic: "{current_subtopic}". Next (DO NOT TEACH YET): "{next_subtopic}".
+                    Conversation: {history_str}
+                    RULES: 
+                    1. If he is correct, praise him and teach {next_subtopic}. Include a text-based graph if relevant.
+                    2. If he is wrong, gently correct him (e.g., "Almost! You forgot to..."). Then ask a similar question.
+                    3. Keep it conversational and encouraging."""
+                
+                response = ask_ai(chat_prompt)
+                if "move to" in response.lower() and next_subtopic != "None":
+                    st.session_state.current_subtopic_idx += 1
+                st.session_state.chat_history.append({"role": "assistant", "content": response})
+                st.markdown(response)
 
     # --- TEST MODE ---
     elif st.session_state.get("mode") == "test":
