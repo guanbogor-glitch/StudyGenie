@@ -323,7 +323,7 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
         
     if "mode" not in st.session_state: st.session_state.mode = "home"
     
-    if st.session_state.mode == "home":
+    if st.session_state.get("mode") == "home":
         st.write("Welcome Richard! Choose your study mode:")
         
         subj = st.selectbox("Subject:", ["Mathematics", "Science"])
@@ -367,7 +367,7 @@ st.write("Spend your XP on real-life rewards! (Requires Parent Approval).")
 col_v1, col_v2 = st.columns(2)
 with col_v1:
     if st.button("🎮 Redeem 1 Hour Gaming (Cost: 250 XP)", use_container_width=True):
-        if xp >= 50:
+        if xp >= 250:
             db_fs.collection("Redemptions").add({
                 "reward_name": "1 Hour Gaming", "cost": 250, 
                 "status": "pending", "date": datetime.now()
@@ -381,7 +381,7 @@ with col_v2:
     if st.button("🍔 Redeem Fast Food Meal (Cost: 350 XP)", use_container_width=True):
         if xp >= 350:
             db_fs.collection("Redemptions").add({
-                "reward_name": "Fast Food Meal", "cost": 150, 
+                "reward_name": "Fast Food Meal", "cost": 350, 
                 "status": "pending", "date": datetime.now()
             })
             st.success("Request sent to Dad! Wait for approval.")
@@ -450,7 +450,7 @@ with col_v2:
                     st.markdown(response)
 
     # --- TEST MODE ---
-    elif st.session_state.mode == "test":
+    elif st.session_state.get("mode") == "test":
         subj, book, chap = st.session_state.test_info
         
         if st.button("⬅️ Exit Test"):
