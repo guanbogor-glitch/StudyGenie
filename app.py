@@ -280,36 +280,37 @@ if st.session_state.get("is_dev") and not st.session_state.get("test_mode"):
                     st.write(f"**Correct Answer:** {data.get('correct_answer')}")
         with tab4:
             st.subheader("🎁 Reward Redemptions")
-            st.write("Approve or reject Richard's reward requests. XP will only be deducted upon approval.")
+            st.write("Approve or reject Richard's reward requests.")
+            
             try:
                 redemptions = db_fs.collection("Redemptions").where("status", "==", "pending").stream()
                 has_pending = False
                 for r in redemptions:
                     has_pending = True
                     r_data = r.to_dict()
-                    st.warning(f"**Richard requested:** {r_data.get('reward_name')} (Cost: {r_data.get('cost')} XP)")
                     
-                    col1, col2 = st.columns(2)
-                    with col1:
-                        if st.button("✅ Approve", key=f"app_{r.id}"):
-                            # 1. Update status to approved
-                            db_fs.collection("Redemptions").document(r.id).update({"status": "approved"})
-                            
-                            # 2. Deduct XP
-                            try:
-                                current_xp_val = int(progress_sheet.row_values(2)[1])
-                                new_xp_val = max(0, current_xp_val - r_data.get('cost'))
-                                progress_sheet.update('B2', [[new_xp_val]])
-                            except: pass
-                            
-                            st.success("Approved!")
-                            st.rerun()
-                    with col2:
-                        if st.button("❌ Reject", key=f"rej_{r.id}"):
-                            db_fs.collection("Redemptions").document(r.id).update({"status": "rejected"})
-                            st.error("Rejected.")
-                            st.rerun()
-                            
+                    # Use a clean container for each request
+                    with st.container():
+                        st.warning(f"**Request:** {r_data.get('reward_name')} (Cost: {r_data.get('cost')} XP)")
+                        col1, col2 = st.columns(2)
+                        with col1:
+                            if st.button("✅ Approve", key=f"app_{r.id}"):
+                                db_fs.collection("Redemptions").document(r.id).update({"status": "approved"})
+                                try:
+                                    current_xp = int(progress_sheet.row_values(2)[1])
+                                    progress_sheet.update('B2', [[max(0, current_xp - r_data.get('cost'))]])
+                                except: pass
+                                st.success("Approved!")
+                                time.sleep(1)
+                                st.rerun()
+                        with col2:
+                            if st.button("❌ Reject", key=f"rej_{r.id}"):
+                                db_fs.collection("Redemptions").document(r.id).update({"status": "rejected"})
+                                st.error("Rejected.")
+                                time.sleep(1)
+                                st.rerun()
+                        st.divider()
+                        
                 if not has_pending:
                     st.info("No pending redemptions.")
             except Exception as e:
@@ -406,44 +407,54 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                 st.session_state.test_start_time = time.time()
                 st.rerun()
 st.divider()
-st.divider()
 st.subheader("🎁 The Rewards Vault")
 st.write("Spend your XP on real-life rewards! (Requires Parent Approval).")
 
-# Show Richard his pending requests
+# Check for existing pending requests
+has_pending = False
 if db_fs:
-    pending_reqs = db_fs.collection("Redemptions").where("status", "==", "pending").stream()
-    for pr in pending_reqs:
-        pr_data = pr.to_dict()
-        st.info(f"⏳ Pending Approval: {pr_data.get('reward_name')} (Cost: {pr_data.get('cost')} XP)")
-
-col_v1, col_v2 = st.columns(2)
-with col_v1:
-    if st.button("🎮 Redeem 1 Hour Gaming (Cost: 250 XP)", use_container_width=True):
-        if xp >= 250:
-            db_fs.collection("Redemptions").add({
-                "reward_name": "1 Hour Gaming", "cost": 250, 
-                "status": "pending", "date": datetime.now()
-            })
-            st.success("Request sent to Dad! Wait for approval.")
-            time.sleep(1) # Give him time to read the message
-            st.rerun()
-        else:
-            st.error("Not enough XP!")
-            
-with col_v2:
-    if st.button("🍔 Redeem Fast Food Meal (Cost: 350 XP)", use_container_width=True):
-        if xp >= 350:
-            db_fs.collection("Redemptions").add({
-                "reward_name": "Fast Food Meal", "cost": 350, 
-                "status": "pending", "date": datetime.now()
-            })
-            st.success("Request sent to Dad! Wait for approval.")
-            time.sleep(1)
-            st.rerun()
-        else:
-            st.error("Not enough XP!")
-
+    pending_reqs = list(db_fs.collection("Redemptions").where("status", "==", "pending").stream())
+    if pending_reqs:
+        has_pending = True
+        for pr in pending_reqs:
+            pr_data = pr.to_dict()
+            col1, col2 = st.columns([4, 1])
+            with col1:
+                st.info(f"⏳ Pending: {pr_data.get('reward_name')} (Cost: {pr_data.get('cost')} XP)")
+            with col2:
+                if st.button("❌ Cancel", key=f"cancel_{pr.id}"):
+                    db_fs.collection("Redemptions").document(pr.id).delete()
+                    st.success("Request cancelled.")
+                    time.sleep(1)
+                    st.rerun()
+                    
+if not has_pending:
+    col_v1, col_v2 = st.columns(2)
+    with col_v1:
+        if st.button("🎮 Redeem 1 Hour Gaming (Cost: 250 XP)", use_container_width=True):
+            if xp >= 250:
+                db_fs.collection("Redemptions").add({
+                    "reward_name": "1 Hour Gaming", "cost": 250, 
+                    "status": "pending", "date": datetime.now()
+                })
+                st.success("Request sent to Dad! Wait for approval.")
+                time.sleep(1)
+                st.rerun()
+            else:
+                st.error("Not enough XP!")
+                
+    with col_v2:
+        if st.button("🍔 Redeem Fast Food Meal (Cost: 350 XP)", use_container_width=True):
+            if xp >= 350:
+                db_fs.collection("Redemptions").add({
+                    "reward_name": "Fast Food Meal", "cost": 350, 
+                    "status": "pending", "date": datetime.now()
+                })
+                st.success("Request sent to Dad! Wait for approval.")
+                time.sleep(1)
+                st.rerun()
+            else:
+                st.error("Not enough XP!")
     # --- 1-ON-1 TEACHING MODE ---
     elif st.session_state.get("mode") == "study_chat":
         subj, book, chap = st.session_state.study_info
