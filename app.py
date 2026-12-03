@@ -214,7 +214,7 @@ if st.session_state.get("is_dev") and not st.session_state.get("test_mode"):
         # -----------------------------------
 
         # Create 3 Tabs for the Parent Dashboard
-        tab1, tab2, tab3, tab4 = st.tabs(["📈 Visual Analytics", "🏆 Topic Mastery", "❌ Recent Mistakes", "🎁 Reward Approvals"])
+        tab1, tab2, tab3, tab4, tab5 = st.tabs(["📈 Visual Analytics", "🏆 Topic Mastery", "❌ Recent Mistakes", "🎁 Reward Approvals", "📚 Upload Materials"])
         
         with tab1:
             st.subheader("Learning Analytics")
@@ -314,6 +314,51 @@ if st.session_state.get("is_dev") and not st.session_state.get("test_mode"):
                     st.info("No pending redemptions.")
             except Exception as e:
                 st.error("Could not load redemptions.")
+        with tab5:
+            st.subheader("📚 Upload Materials")
+            st.write("Upload PDFs to Firestore/GCS. The AI will extract the text to generate tests.")
+            col1, col2 = st.columns(2)
+            with col1:
+                subject = st.selectbox("Subject:", ["Mathematics", "Science", "English"])
+                book_level = st.selectbox("Book / Level:", ["Sec 2A", "Sec 2B", "Sec 1 Review"])
+            with col2:
+                chapter = st.selectbox("Chapter:", list(SYLLABUS.keys()) + ["All Chapters"])
+                mat_type = st.radio("Type:", ["Knowledge Base (Textbook)", "Question Bank (Exam Papers)"])
+                
+            uploaded_files = st.file_uploader("Upload PDFs", type=["pdf"], accept_multiple_files=True)
+            
+            if st.button("Process & Upload to Cloud"):
+                if uploaded_files and db_fs and bucket:
+                    for file in uploaded_files:
+                        with st.spinner(f"Extracting & uploading {file.name}..."):
+                            try:
+                                reader = PdfReader(io.BytesIO(file.getvalue()))
+                                extracted_text = "".join([page.extract_text() + "\n" for page in reader.pages])
+                            except:
+                                extracted_text = "No text could be extracted."
+                            blob = bucket.blob(f"{subject}/{book_level}/{chapter}/{mat_type}/{file.name}")
+                            blob.upload_from_string(file.getvalue(), content_type=file.type)
+                            db_fs.collection("materials").document().set({
+                                "subject": subject, "book_level": book_level, "chapter": chapter,
+                                "type": mat_type, "file_name": file.name, "gcs_path": blob.name,
+                                "extracted_text": extracted_text[:100000], "timestamp": firestore.SERVER_TIMESTAMP
+                            })
+                    st.success("Saved to Cloud!")
+                    st.rerun()
+        
+            st.divider()
+            st.subheader("☁️ Files in Cloud Database")
+            docs = list(db_fs.collection("materials").order_by("timestamp", direction=firestore.Query.DESCENDING).stream())
+            for doc in docs:
+                data = doc.to_dict()
+                col1, col2 = st.columns([5, 1])
+                with col1:
+                    st.write(f"**{data.get('subject')}** | {data.get('book_level')} | {data.get('chapter')} | {data.get('type')} | `{data.get('file_name')}`")
+                with col2:
+                    if st.button("🗑️", key=f"del_{doc.id}"):
+                        bucket.blob(data['gcs_path']).delete()
+                        db_fs.collection("materials").document(doc.id).delete()
+                        st.rerun()        
 # ==========================================
 # 6. STUDENT VIEW
 # ==========================================
@@ -421,10 +466,13 @@ with col_v2:
                     st.session_state.textbook_text = context_text[:8000]
                     current_subtopic = subtopics[0]
                     initial_prompt = f"""You are a patient, fun 1-on-1 MOE tutor for Richard. 
-                    Textbook Context: {st.session_state.textbook_text}
-                    TASK: You are teaching ONLY this sub-topic: "{current_subtopic}".
-                    1. Explain the concept using a simple analogy. Keep it to 3-4 sentences.
-                    2. End by asking Richard ONE simple question."""
+                        Textbook Context: {st.session_state.textbook_text}
+                        
+                        TASK:
+                        1. Look at the Table of Contents in the text above. Find the VERY FIRST sub-topic (e.g., 1.1 Equations of straight lines).
+                        2. Explain the concept using a simple analogy. 
+                        3. IMPORTANT: Draw a simple text-based graph (ASCII art) or diagram to help him visualize it. 
+                        4. End by asking Richard ONE simple question."""
                     try:
                         first_response = ask_ai(initial_prompt)
                         st.session_state.chat_history.append({"role": "assistant", "content": first_response})
@@ -449,9 +497,12 @@ with col_v2:
                     next_subtopic = subtopics[st.session_state.current_subtopic_idx + 1] if st.session_state.current_subtopic_idx + 1 < len(subtopics) else "None"
                     
                     chat_prompt = f"""You are a 1-on-1 MOE tutor. Context: {st.session_state.textbook_text}
-                    Current Sub-topic: "{current_subtopic}". Next (DO NOT TEACH YET): "{next_subtopic}".
-                    Conversation: {history_str}
-                    RULES: If correct, praise and teach {next_subtopic}. If wrong, gently correct and ask a similar question."""
+                        Current Sub-topic: "{current_subtopic}". Next (DO NOT TEACH YET): "{next_subtopic}".
+                        Conversation: {history_str}
+                        RULES: 
+                        1. If he is correct, praise him and teach {next_subtopic}. Include a text-based graph if relevant.
+                        2. If he is wrong, gently correct him (e.g., "Almost! You forgot to..."). Then ask a similar question.
+                        3. Keep it conversational and encouraging."""
                     
                     response = ask_ai(chat_prompt)
                     if "move to" in response.lower() and next_subtopic != "None":
