@@ -539,8 +539,9 @@ elif "Developer" in current_mode:
 # --- 1-ON-1 TEACHING MODE ---
 elif st.session_state.get("mode") == "study_chat":
     subj, book, chap = st.session_state.study_info
-    subtopics = SYLLABUS[chap]
-    
+    subtopics = SYLLABUS.get(chap,[])
+    if not subtopics:
+        st.warning(f"No subtropics found for : {chap}")
     st.header(f"🧑‍🏫 1-on-1 Lesson: {subj} {book} {chap}")
     if st.button("⬅️ Exit Lesson"):
         st.session_state.mode = "home"
