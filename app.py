@@ -493,7 +493,9 @@ if db_fs:
     except Exception as e:
         st.error(f"Pending check error: {e}")
 
-if not has_pending and st.session_state.get("mode") == "Student (Richard)":
+current_mode = str(st.session_state.get("mode", ""))
+
+if not has_pending and "Student" in current_mode:
     col_v1, col_v2 = st.columns(2)
 
     with col_v1:
@@ -531,6 +533,9 @@ if not has_pending and st.session_state.get("mode") == "Student (Richard)":
                     st.error("Not enough XP!")
             except Exception as e:
                 st.error(f"Redeem error: {e}")
+
+elif "Developer" in current_mode:
+    st.info("Switch to Student mode to redeem rewards. Approve requests in Parent Dashboard.")
 # --- 1-ON-1 TEACHING MODE ---
 elif st.session_state.get("mode") == "study_chat":
     subj, book, chap = st.session_state.study_info
