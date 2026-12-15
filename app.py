@@ -102,9 +102,9 @@ def get_cloud_clients():
         storage_client = storage.Client(credentials=creds, project=creds_dict["project_id"])
         bucket = storage_client.bucket("studygenie-materials-guan")
         return db_fs, bucket
-except Exception as e:
-    st.error(f"Cloud connection error: {e}")
-    return None, None
+    except Exception as e:
+        st.error(f"Cloud connection error: {e}")
+        return None, None
 
 db_fs, bucket = get_cloud_clients()
 
