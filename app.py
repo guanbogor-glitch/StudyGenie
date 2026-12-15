@@ -395,10 +395,10 @@ if st.session_state.get("is_dev") and not st.session_state.get("test_mode"):
                                 extracted_text = "".join([page.extract_text() + "\n" for page in reader.pages])
                             except:
                                 extracted_text = "No text could be extracted."
-                            blob = bucket.blob(f"{subject}/{book_level}/{chapter}/{mat_type}/{file.name}")
+                            blob = bucket.blob(f"{up_subject}/{up_book}/{up_chapter}/{mat_type}/{file.name}")
                             blob.upload_from_string(file.getvalue(), content_type=file.type)
                             db_fs.collection("materials").document().set({
-                                "subject": subject, "book_level": book_level, "chapter": chapter,
+                                "subject": up_subject, "book_level": up_book, "chapter": up_chapter,
                                 "type": mat_type, "file_name": file.name, "gcs_path": blob.name,
                                 "extracted_text": extracted_text[:100000], "timestamp": firestore.SERVER_TIMESTAMP
                             })
@@ -425,7 +425,8 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
     if st.session_state.get("test_mode"):
         st.warning("🧪 **TEST MODE ACTIVE.** Progress will not be saved.")
         
-    if "mode" not in st.session_state: st.session_state.mode = "home"
+    if "mode" not in st.session_state: 
+        st.session_state.mode = "home"
     
     if st.session_state.get("mode") == "home":
         st.write("Welcome Richard! Choose your study mode:")
@@ -434,14 +435,13 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
         book = st.selectbox("Book:", list(CURRICULUM[subj].keys()))
         chap = st.selectbox("Chapter:", list(CURRICULUM[subj][book].keys()))
 
-        # Dynamically get the subtopics for the selected chapter
         subtopics = CURRICULUM[subj][book][chap]
         
         col1, col2, col3 = st.columns(3)
         with col1:
             if st.button("🧑‍🏫 1-on-1 Teaching"):
                 st.session_state.mode = "study_chat"
-                st.session_state.study_info = (subj, "Sec 2A", chap)
+                st.session_state.study_info = (subj, book, chap)
                 st.session_state.chat_history = []
                 st.session_state.study_started = False
                 st.session_state.current_subtopic_idx = 0
@@ -449,7 +449,7 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
         with col2:
             if st.button("📝 Standard Practice"):
                 st.session_state.mode = "test"
-                st.session_state.test_info = (subj, "Sec 2A", chap)
+                st.session_state.test_info = (subj, book, chap)
                 st.session_state.q_idx = 0
                 st.session_state.answers = {}
                 st.session_state.current_test = None
@@ -460,7 +460,7 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
         with col3:
             if st.button("🔥 Hard Mode"):
                 st.session_state.mode = "test"
-                st.session_state.test_info = (subj, "Sec 2A", chap)
+                st.session_state.test_info = (subj, book, chap)
                 st.session_state.q_idx = 0
                 st.session_state.answers = {}
                 st.session_state.current_test = None
@@ -468,140 +468,136 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                 st.session_state.session_id = str(uuid.uuid4())
                 st.session_state.test_start_time = time.time()
                 st.rerun()
-st.divider()
-st.subheader("🎁 The Rewards Vault")
-st.write("Spend your XP on real-life rewards! (Requires Parent Approval).")
 
-# Check for existing pending requests
-has_pending = False
-if db_fs:
-    try:
-        pending_reqs = list(db_fs.collection("Redemptions").where("status", "==", "pending").stream())
-        if pending_reqs:
-            has_pending = True
-            for pr in pending_reqs:
-                pr_data = pr.to_dict()
-                col1, col2 = st.columns([4, 1])
-                with col1:
-                    st.info(f"⏳ Pending: {pr_data.get('reward_name')} (Cost: {pr_data.get('cost')} XP)")
-                with col2:
-                    if st.button("❌ Cancel", key=f"cancel_{pr.id}"):
-                        db_fs.collection("Redemptions").document(pr.id).delete()
-                        st.success("Request cancelled.")
-                        time.sleep(1)
-                        st.rerun()
-    except Exception as e:
-        st.error(f"Pending check error: {e}")
+        # --- REWARDS VAULT (Only visible in Student mode on Home screen) ---
+        st.divider()
+        st.subheader("🎁 The Rewards Vault")
+        st.write("Spend your XP on real-life rewards! (Requires Parent Approval).")
 
-current_mode = str(st.session_state.get("mode", ""))
-
-if not has_pending and "Student" in current_mode:
-    col_v1, col_v2 = st.columns(2)
-
-    with col_v1:
-        if st.button("🎮 Redeem 1 Hour Gaming (Cost: 250 XP)", use_container_width=True):
+        has_pending = False
+        if db_fs:
             try:
-                if xp >= 250:
-                    db_fs.collection("Redemptions").add({
-                        "reward_name": "1 Hour Gaming",
-                        "cost": 250,
-                        "status": "pending",
-                        "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                    })
-                    st.success("Request sent to Dad! Wait for approval.")
-                    time.sleep(1)
-                    st.rerun()
-                else:
-                    st.error("Not enough XP!")
+                pending_reqs = list(db_fs.collection("Redemptions").where("status", "==", "pending").stream())
+                if pending_reqs:
+                    has_pending = True
+                    for pr in pending_reqs:
+                        pr_data = pr.to_dict()
+                        col1, col2 = st.columns([4, 1])
+                        with col1:
+                            st.info(f"⏳ Pending: {pr_data.get('reward_name')} (Cost: {pr_data.get('cost')} XP)")
+                        with col2:
+                            if st.button("❌ Cancel", key=f"cancel_{pr.id}"):
+                                db_fs.collection("Redemptions").document(pr.id).delete()
+                                st.success("Request cancelled.")
+                                time.sleep(1)
+                                st.rerun()
             except Exception as e:
-                st.error(f"Redeem error: {e}")
+                st.error(f"Pending check error: {e}")
 
-    with col_v2:
-        if st.button("🍔 Redeem Fast Food Meal (Cost: 350 XP)", use_container_width=True):
-            try:
-                if xp >= 350:
-                    db_fs.collection("Redemptions").add({
-                        "reward_name": "Fast Food Meal",
-                        "cost": 350,
-                        "status": "pending",
-                        "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                    })
-                    st.success("Request sent to Dad! Wait for approval.")
-                    time.sleep(1)
-                    st.rerun()
-                else:
-                    st.error("Not enough XP!")
-            except Exception as e:
-                st.error(f"Redeem error: {e}")
+        if not has_pending:
+            col_v1, col_v2 = st.columns(2)
+            with col_v1:
+                if st.button("🎮 Redeem 1 Hour Gaming (Cost: 250 XP)", use_container_width=True):
+                    try:
+                        if xp >= 250:
+                            db_fs.collection("Redemptions").add({
+                                "reward_name": "1 Hour Gaming",
+                                "cost": 250,
+                                "status": "pending",
+                                "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                            })
+                            st.success("Request sent to Dad! Wait for approval.")
+                            time.sleep(1)
+                            st.rerun()
+                        else:
+                            st.error("Not enough XP!")
+                    except Exception as e:
+                        st.error(f"Redeem error: {e}")
 
-elif "Developer" in current_mode:
-    st.info("Switch to Student mode to redeem rewards. Approve requests in Parent Dashboard.")
-# --- 1-ON-1 TEACHING MODE ---
-elif st.session_state.get("mode") == "study_chat":
-    subj, book, chap = st.session_state.study_info
-    subtopics = SYLLABUS.get(chap,[])
-    if not subtopics:
-        st.warning(f"No subtropics found for : {chap}")
-    st.header(f"🧑‍🏫 1-on-1 Lesson: {subj} {book} {chap}")
-    if st.button("⬅️ Exit Lesson"):
-        st.session_state.mode = "home"
-        st.rerun()
-        
-    if not st.session_state.study_started:
-        with st.spinner("Teacher is finding the sub-topics..."):
-            context_text = ""
-            docs = db_fs.collection("materials").where("subject", "==", subj).where("chapter", "==", chap).stream()
-            for doc in docs: context_text += doc.to_dict().get("extracted_text", "")
+            with col_v2:
+                if st.button("🍔 Redeem Fast Food Meal (Cost: 350 XP)", use_container_width=True):
+                    try:
+                        if xp >= 350:
+                            db_fs.collection("Redemptions").add({
+                                "reward_name": "Fast Food Meal",
+                                "cost": 350,
+                                "status": "pending",
+                                "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                            })
+                            st.success("Request sent to Dad! Wait for approval.")
+                            time.sleep(1)
+                            st.rerun()
+                        else:
+                            st.error("Not enough XP!")
+                    except Exception as e:
+                        st.error(f"Redeem error: {e}")
+
+    # --- 1-ON-1 TEACHING MODE ---
+    elif st.session_state.get("mode") == "study_chat":
+        subj, book, chap = st.session_state.study_info
+        subtopics = CURRICULUM.get(subj, {}).get(book, {}).get(chap, [])
+        if not subtopics:
+            st.warning(f"No subtopics found for: {chap}")
+        st.header(f"🧑‍🏫 1-on-1 Lesson: {subj} {book} {chap}")
+        if st.button("⬅️ Exit Lesson"):
+            st.session_state.mode = "home"
+            st.rerun()
             
-            if len(context_text) < 100:
-                st.error("No textbook material found. Please ask Dad to upload the PDF.")
-            else:
-                st.session_state.textbook_text = context_text[:8000]
-                current_subtopic = subtopics[0]
-                initial_prompt = f"""You are a patient, fun 1-on-1 MOE tutor for Richard. 
-                    Textbook Context: {st.session_state.textbook_text}
+        if not st.session_state.study_started:
+            with st.spinner("Teacher is finding the sub-topics..."):
+                context_text = ""
+                if db_fs:
+                    docs = db_fs.collection("materials").where("subject", "==", subj).where("chapter", "==", chap).stream()
+                    for doc in docs: context_text += doc.to_dict().get("extracted_text", "")
+                
+                if len(context_text) < 100:
+                    st.error("No textbook material found. Please ask Dad to upload the PDF.")
+                else:
+                    st.session_state.textbook_text = context_text[:8000]
+                    initial_prompt = f"""You are a patient, fun 1-on-1 MOE tutor for Richard. 
+                        Textbook Context: {st.session_state.textbook_text}
+                        
+                        TASK:
+                        1. Look at the Table of Contents in the text above. Find the VERY FIRST sub-topic (e.g., 1.1 Equations of straight lines).
+                        2. Explain the concept using a simple analogy. 
+                        3. IMPORTANT: Draw a simple text-based graph (ASCII art) or diagram to help him visualize it. 
+                        4. End by asking Richard ONE simple question."""
+                    try:
+                        first_response = ask_ai(initial_prompt)
+                        st.session_state.chat_history.append({"role": "assistant", "content": first_response})
+                    except Exception as e:
+                        st.error(f"Failed to load lesson. Error: {e}")
+                    st.session_state.study_started = True
+                    st.rerun()
+
+        for msg in st.session_state.chat_history:
+            with st.chat_message(msg["role"]):
+                st.markdown(msg["content"])
+
+        if prompt := st.chat_input("Type your answer here..."):
+            st.session_state.chat_history.append({"role": "user", "content": prompt})
+            with st.chat_message("user"):
+                st.markdown(prompt)
+
+            with st.chat_message("assistant"):
+                with st.spinner("Thinking..."):
+                    history_str = "\n".join([f"{m['role']}: {m['content']}" for m in st.session_state.chat_history])
+                    current_subtopic = subtopics[st.session_state.current_subtopic_idx]
+                    next_subtopic = subtopics[st.session_state.current_subtopic_idx + 1] if st.session_state.current_subtopic_idx + 1 < len(subtopics) else "None"
                     
-                    TASK:
-                    1. Look at the Table of Contents in the text above. Find the VERY FIRST sub-topic (e.g., 1.1 Equations of straight lines).
-                    2. Explain the concept using a simple analogy. 
-                    3. IMPORTANT: Draw a simple text-based graph (ASCII art) or diagram to help him visualize it. 
-                    4. End by asking Richard ONE simple question."""
-                try:
-                    first_response = ask_ai(initial_prompt)
-                    st.session_state.chat_history.append({"role": "assistant", "content": first_response})
-                except Exception as e:
-                    st.error(f"Failed to load lesson. Error: {e}")
-                st.session_state.study_started = True
-                st.rerun()
-
-    for msg in st.session_state.chat_history:
-        with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
-
-    if prompt := st.chat_input("Type your answer here..."):
-        st.session_state.chat_history.append({"role": "user", "content": prompt})
-        with st.chat_message("user"):
-            st.markdown(prompt)
-
-        with st.chat_message("assistant"):
-            with st.spinner("Thinking..."):
-                history_str = "\n".join([f"{m['role']}: {m['content']}" for m in st.session_state.chat_history])
-                current_subtopic = subtopics[st.session_state.current_subtopic_idx]
-                next_subtopic = subtopics[st.session_state.current_subtopic_idx + 1] if st.session_state.current_subtopic_idx + 1 < len(subtopics) else "None"
-                
-                chat_prompt = f"""You are a 1-on-1 MOE tutor. Context: {st.session_state.textbook_text}
-                    Current Sub-topic: "{current_subtopic}". Next (DO NOT TEACH YET): "{next_subtopic}".
-                    Conversation: {history_str}
-                    RULES: 
-                    1. If he is correct, praise him and teach {next_subtopic}. Include a text-based graph if relevant.
-                    2. If he is wrong, gently correct him (e.g., "Almost! You forgot to..."). Then ask a similar question.
-                    3. Keep it conversational and encouraging."""
-                
-                response = ask_ai(chat_prompt)
-                if "move to" in response.lower() and next_subtopic != "None":
-                    st.session_state.current_subtopic_idx += 1
-                st.session_state.chat_history.append({"role": "assistant", "content": response})
-                st.markdown(response)
+                    chat_prompt = f"""You are a 1-on-1 MOE tutor. Context: {st.session_state.textbook_text}
+                        Current Sub-topic: "{current_subtopic}". Next (DO NOT TEACH YET): "{next_subtopic}".
+                        Conversation: {history_str}
+                        RULES: 
+                        1. If he is correct, praise him and teach {next_subtopic}. Include a text-based graph if relevant.
+                        2. If he is wrong, gently correct him (e.g., "Almost! You forgot to..."). Then ask a similar question.
+                        3. Keep it conversational and encouraging."""
+                    
+                    response = ask_ai(chat_prompt)
+                    if "move to" in response.lower() and next_subtopic != "None":
+                        st.session_state.current_subtopic_idx += 1
+                    st.session_state.chat_history.append({"role": "assistant", "content": response})
+                    st.markdown(response)
 
     # --- TEST MODE ---
     elif st.session_state.get("mode") == "test":
@@ -619,7 +615,7 @@ elif st.session_state.get("mode") == "study_chat":
                     docs = db_fs.collection("materials").where("subject", "==", subj).where("chapter", "==", chap).limit(1).stream()
                     for d in docs: context_text = d.to_dict().get("extracted_text", "")
                 
-                subtopics = ", ".join(SYLLABUS.get(chap, []))
+                subtopics = ", ".join(CURRICULUM.get(subj, {}).get(book, {}).get(chap, []))
                 prompt = f"""Here is material from Richard's textbook:
                 {context_text}
                 The syllabus for this chapter is strictly: {subtopics}.
@@ -659,7 +655,6 @@ elif st.session_state.get("mode") == "study_chat":
                         st.session_state.test_results = True
                         st.rerun()
 
-        # --- RESULTS & MASTERY LOOP ---
         else:
             st.header("📊 Results & Mastery Review")
             test_data = st.session_state.current_test
