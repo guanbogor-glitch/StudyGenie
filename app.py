@@ -103,7 +103,8 @@ def get_cloud_clients():
         bucket = storage_client.bucket("studygenie-materials-guan")
         return db_fs, bucket
     except Exception as e:
-        return None, None
+    st.error(f"Cloud connection error: {e}")
+    return None, None
 
 db_fs, bucket = get_cloud_clients()
 
@@ -474,48 +475,62 @@ st.write("Spend your XP on real-life rewards! (Requires Parent Approval).")
 # Check for existing pending requests
 has_pending = False
 if db_fs:
-    pending_reqs = list(db_fs.collection("Redemptions").where("status", "==", "pending").stream())
-    if pending_reqs:
-        has_pending = True
-        for pr in pending_reqs:
-            pr_data = pr.to_dict()
-            col1, col2 = st.columns([4, 1])
-            with col1:
-                st.info(f"⏳ Pending: {pr_data.get('reward_name')} (Cost: {pr_data.get('cost')} XP)")
-            with col2:
-                if st.button("❌ Cancel", key=f"cancel_{pr.id}"):
-                    db_fs.collection("Redemptions").document(pr.id).delete()
-                    st.success("Request cancelled.")
-                    time.sleep(1)
-                    st.rerun()
-                    
-if not has_pending:
+    try:
+        pending_reqs = list(db_fs.collection("Redemptions").where("status", "==", "pending").stream())
+        if pending_reqs:
+            has_pending = True
+            for pr in pending_reqs:
+                pr_data = pr.to_dict()
+                col1, col2 = st.columns([4, 1])
+                with col1:
+                    st.info(f"⏳ Pending: {pr_data.get('reward_name')} (Cost: {pr_data.get('cost')} XP)")
+                with col2:
+                    if st.button("❌ Cancel", key=f"cancel_{pr.id}"):
+                        db_fs.collection("Redemptions").document(pr.id).delete()
+                        st.success("Request cancelled.")
+                        time.sleep(1)
+                        st.rerun()
+    except Exception as e:
+        st.error(f"Pending check error: {e}")
+
+if not has_pending and st.session_state.get("mode") == "Student (Richard)":
     col_v1, col_v2 = st.columns(2)
+
     with col_v1:
         if st.button("🎮 Redeem 1 Hour Gaming (Cost: 250 XP)", use_container_width=True):
-            if xp >= 250:
-                db_fs.collection("Redemptions").add({
-                    "reward_name": "1 Hour Gaming", "cost": 250, 
-                    "status": "pending", "date": datetime.now()
-                })
-                st.success("Request sent to Dad! Wait for approval.")
-                time.sleep(1)
-                st.rerun()
-            else:
-                st.error("Not enough XP!")
-                
+            try:
+                if xp >= 250:
+                    db_fs.collection("Redemptions").add({
+                        "reward_name": "1 Hour Gaming",
+                        "cost": 250,
+                        "status": "pending",
+                        "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    })
+                    st.success("Request sent to Dad! Wait for approval.")
+                    time.sleep(1)
+                    st.rerun()
+                else:
+                    st.error("Not enough XP!")
+            except Exception as e:
+                st.error(f"Redeem error: {e}")
+
     with col_v2:
         if st.button("🍔 Redeem Fast Food Meal (Cost: 350 XP)", use_container_width=True):
-            if xp >= 350:
-                db_fs.collection("Redemptions").add({
-                    "reward_name": "Fast Food Meal", "cost": 350, 
-                    "status": "pending", "date": datetime.now()
-                })
-                st.success("Request sent to Dad! Wait for approval.")
-                time.sleep(1)
-                st.rerun()
-            else:
-                st.error("Not enough XP!")
+            try:
+                if xp >= 350:
+                    db_fs.collection("Redemptions").add({
+                        "reward_name": "Fast Food Meal",
+                        "cost": 350,
+                        "status": "pending",
+                        "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    })
+                    st.success("Request sent to Dad! Wait for approval.")
+                    time.sleep(1)
+                    st.rerun()
+                else:
+                    st.error("Not enough XP!")
+            except Exception as e:
+                st.error(f"Redeem error: {e}")
 # --- 1-ON-1 TEACHING MODE ---
 elif st.session_state.get("mode") == "study_chat":
     subj, book, chap = st.session_state.study_info
