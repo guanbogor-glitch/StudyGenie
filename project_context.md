@@ -20,8 +20,8 @@ A personalized AI tutor for Richard (Sec 2, Jurong Secondary). Built with Stream
 
 3. Security & Auth
 
-· Student Password: richard123 (sets st.session_state.is_student = True).
-· Developer Password: parent123 (sets st.session_state.is_dev = True).
+· Student Password: [store securely in steamlite secret] (sets st.session_state.is_student = True).
+· Developer Password: [store securely in steamlite secret] (sets st.session_state.is_dev = True).
 · Role Variable: user_mode radio in sidebar ("Student (Richard)" or "Developer (Parent)").
 · Test Mode: Developer checkbox (st.session_state.test_mode) to test Student view without saving to DB/Sheets.
 · Important: st.session_state.mode is strictly for Student navigation ("home", "study_chat", "test"). Never use st.session_state.mode for auth/role checks.
