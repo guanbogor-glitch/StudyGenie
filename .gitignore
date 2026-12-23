@@ -1,0 +1,18 @@
+
+# Streamlit secrets
+.streamlit/secrets.toml
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Private credentials
+*service-account*.json
+credentials*.json
+*.pem
+*.key
+
+# Python temporary files
+__pycache__/
+*.pyc
