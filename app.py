@@ -197,9 +197,10 @@ with st.sidebar:
     if "is_student" not in st.session_state: st.session_state.is_student = False
     if "test_mode" not in st.session_state: st.session_state.test_mode = False
 
+    
     if user_mode == "Developer (Parent)":
         st.session_state.is_student = False
-        if st.text_input("Parent Password:", type="password") == "parent123":
+        if st.text_input("Parent Password:", type="password") == st.secrets["DEVELOPER_PASSWORD"]:
             st.session_state.is_dev = True
             st.success("Dev Access ✅")
             st.session_state.test_mode = st.checkbox("🧪 Test as Student (No Progress Saved)")
@@ -209,11 +210,12 @@ with st.sidebar:
     else:
         st.session_state.is_dev = False
         st.session_state.test_mode = False
-        if st.text_input("Student Password:", type="password") == "richard123":
+        if st.text_input("Student Password:", type="password") == st.secrets["STUDENT_PASSWORD"]:
             st.session_state.is_student = True
             st.success("Welcome Richard! ✅")
         else:
             st.session_state.is_student = False
+
 
 # ==========================================
 # 5. PARENT DASHBOARD (Phase 3: Analytics)
