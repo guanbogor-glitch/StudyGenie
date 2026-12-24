@@ -539,7 +539,7 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                         st.error(f"Redeem error: {e}")
 
          # --- 1-ON-1 TEACHING MODE ---
-            elif st.session_state.get("mode") == "study_chat":
+    elif st.session_state.get("mode") == "study_chat":
                 subj, book, chap = st.session_state.study_info
                 subtopics = CURRICULUM.get(subj, {}).get(book, {}).get(chap, [])
                 if not subtopics:
