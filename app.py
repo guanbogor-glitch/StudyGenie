@@ -625,7 +625,8 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                 
             if st.session_state.get("test_results") is None and st.session_state.get("current_test") is None:
                 st.header("📝 Generating your test...")
-                with st.spinner("Teacher is preparing 10 questions..."):
+                q_count = 5 if st.session_state.get("test_mode") else 10
+                with st.spinner(f"Teacher is preparing {q_count} questions..."):
                     context_text = ""
                     if db_fs:
                         chap_prefix = chap.split(":")[0].strip()
@@ -645,7 +646,7 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                     prompt = f"""Here is material from Richard's textbook:
                     {context_text}
                     The syllabus for this chapter is strictly: {subtopics}.
-                    Generate exactly 10 multiple-choice questions. Output ONLY a valid JSON array: [{{"question": "...", "options": ["A) ...", "B) ..."], "answer": "A"}}]
+                    Generate exactly {q_count} multiple-choice questions. Output ONLY a valid JSON array: [{{"question": "...", "options": ["A) ...", "B) ..."], "answer": "A"}}]
                     """
                     try:
                         config = types.GenerateContentConfig(response_mime_type="application/json")
