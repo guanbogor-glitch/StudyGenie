@@ -552,15 +552,16 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
         if not st.session_state.study_started:
             with st.spinner("Teacher is finding the sub-topics..."):
                 context_text = ""
-                if db_fs:
-                    chap_prefix = chap.split(":")[0].strip()  # e.g. "Ch 1"
-                    docs = db_fs.collection("materials").where("subject", "==", subj).stream()
-                    for doc in docs:
-                        d = doc.to_dict()
-                        stored_chap = str(d.get("chapter", ""))
-                        file_name = str(d.get("file_name", "")).lower()
-                        if stored_chap.startswith(chap_prefix) and "answer key" not in file_name:
-                            context_text += d.get("extracted_text", "")
+            if db_fs:
+                chap_prefix = chap.split(":")[0].strip()      # "Ch 1"
+                chap_num = chap_prefix.replace("Ch", "").strip()  # "1"
+                docs = db_fs.collection("materials").where("subject", "==", subj).stream()
+                for doc in docs:
+                    d = doc.to_dict()
+                    stored_chap = str(d.get("chapter", ""))
+                    file_name = str(d.get("file_name", "")).lower()
+                    if (chap_prefix in stored_chap or f"Ch{chap_num}" in stored_chap.replace(" ", "")) and "answer key" not in file_name:
+                        context_text += d.get("extracted_text", "")
                 
                 if len(context_text) < 100:
                     st.warning("No textbook PDF uploaded yet. Using the MOE Syllabus Map instead.")
@@ -626,12 +627,13 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                 context_text = ""
                 if db_fs:
                     chap_prefix = chap.split(":")[0].strip()
+                    chap_num = chap_prefix.replace("Ch", "").strip()
                     docs = db_fs.collection("materials").where("subject", "==", subj).stream()
                     for d in docs:
                         data = d.to_dict()
                         stored_chap = str(data.get("chapter", ""))
                         file_name = str(data.get("file_name", "")).lower()
-                        if stored_chap.startswith(chap_prefix) and "answer key" not in file_name:
+                        if (chap_prefix in stored_chap or f"Ch{chap_num}" in stored_chap.replace(" ", "")) and "answer key" not in file_name:
                             context_text += data.get("extracted_text", "")
                             break
                 
