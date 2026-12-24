@@ -712,6 +712,20 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                         st.markdown(f"**Original Question:** {q_data['question']}")
                         correct_opt = next((opt for opt in q_data['options'] if opt.startswith(q_data['answer'])), q_data['answer'])
                         st.error(f"You answered: {st.session_state.answers[idx]} | Correct: {correct_opt}")
+                        help_key = f"help_shown_{idx}"
+                        if st.button("💡 Show Me How (Step-by-Step Help)", key=f"help_btn_{idx}"):
+                            with st.spinner("Teacher is explaining..."):
+                                help_prompt = f"""Richard got this Sec 2 Math question wrong:
+                                Question: {q_data['question']}
+                                Options: {q_data['options']}
+                                His Answer: {st.session_state.answers[idx]}
+                                Correct Answer: {correct_opt}
+                        
+                                Explain step-by-step HOW to solve this question in simple, encouraging language for a Sec 2 student. Do not just give the answer — walk him through the method."""
+                                st.session_state[help_key] = ask_ai(help_prompt)
+                        
+                        if help_key in st.session_state:
+                            st.info(st.session_state[help_key])
                         
                         rec_key = f"rec_{idx}"
                         if rec_key not in st.session_state:
