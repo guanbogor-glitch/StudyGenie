@@ -269,7 +269,7 @@ with st.sidebar:
         setTimeout(loadVoices, 300);
         </script>
         """, height=140)
-        st.divider()
+    st.divider()
    
     st.header("🔐 Login")
     user_mode = st.radio("Mode:", ["Student (Richard)", "Developer (Parent)"])
