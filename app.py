@@ -228,7 +228,7 @@ with st.sidebar:
     st.progress(min(xp / 2500.0, 1.0))
     st.write(f"**XP:** {xp} points")
     st.subheader("🔊 Audio Settings")
-        components.html("""
+    components.html("""
         <div style="background:#1c2333; padding:10px; border-radius:10px; color:white;">
             <label style="font-size:13px;">Voice: </label>
             <select id="voiceSelect" onchange="localStorage.setItem('sg_voice', this.value)"
