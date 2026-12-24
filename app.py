@@ -616,7 +616,7 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                             st.markdown(response)
     
         # --- TEST MODE ---
-        elif st.session_state.get("mode") == "test":
+    elif st.session_state.get("mode") == "test":
             subj, book, chap = st.session_state.test_info
             
             if st.button("⬅️ Exit Test"):
