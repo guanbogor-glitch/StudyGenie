@@ -553,14 +553,15 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                     for doc in docs: context_text += doc.to_dict().get("extracted_text", "")
                 
                 if len(context_text) < 100:
-                    st.error("No textbook material found. Please ask Dad to upload the PDF.")
+                    st.warning("No textbook PDF uploaded yet. Using the MOE Syllabus Map instead.")
+                    st.session_state.textbook_text = f"Subject: {subj}, Book: {book}, Chapter: {chap}. Subtopics: {', '.join(subtopics)}"
                 else:
                     st.session_state.textbook_text = context_text[:8000]
                     initial_prompt = f"""You are a patient, fun 1-on-1 MOE tutor for Richard. 
                         Textbook Context: {st.session_state.textbook_text}
                         
                         TASK:
-                        1. Look at the Table of Contents in the text above. Find the VERY FIRST sub-topic (e.g., 1.1 Equations of straight lines).
+                        1. Look at the Subtopics/Table of Contents in the text above. Start with the VERY FIRST sub-topic listed (e.g., 1.1 Equations of straight lines).
                         2. Explain the concept using a simple analogy. 
                         3. IMPORTANT: Draw a simple text-based graph (ASCII art) or diagram to help him visualize it. 
                         4. End by asking Richard ONE simple question."""
@@ -618,6 +619,8 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                     for d in docs: context_text = d.to_dict().get("extracted_text", "")
                 
                 subtopics = ", ".join(CURRICULUM.get(subj, {}).get(book, {}).get(chap, []))
+                if len(context_text) < 100:
+                    context_text = f"Subject: {subj}, Book: {book}, Chapter: {chap}. Use MOE Sec 2 syllabus subtopics: {subtopics}."
                 prompt = f"""Here is material from Richard's textbook:
                 {context_text}
                 The syllabus for this chapter is strictly: {subtopics}.
