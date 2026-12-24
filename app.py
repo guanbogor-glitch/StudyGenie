@@ -727,7 +727,35 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                         
                         if help_key in st.session_state:
                             st.info(st.session_state[help_key])
-                        
+                        if help_key in st.session_state:
+                                st.info(st.session_state[help_key])
+                            
+                                # --- Follow-up Q&A Chat for this mistake ---
+                                chat_key = f"rec_chat_{idx}"
+                                if chat_key not in st.session_state:
+                                    st.session_state[chat_key] = []
+                            
+                                for cmsg in st.session_state[chat_key]:
+                                    with st.chat_message(cmsg["role"]):
+                                        st.markdown(cmsg["content"])
+                            
+                                follow_q = st.text_input(
+                                    "Still confused? Ask your teacher here (e.g. Why put 0?):",
+                                    key=f"follow_input_{idx}"
+                                )
+                                if st.button("Ask Teacher", key=f"follow_btn_{idx}") and follow_q.strip():
+                                    st.session_state[chat_key].append({"role": "user", "content": follow_q})
+                                    with st.spinner("Teacher is answering..."):
+                                        follow_prompt = f"""You are a patient Sec 2 Math tutor for Richard.
+                                        Original Question: {q_data['question']}
+                                        Correct Answer: {correct_opt}
+                                        Previous Explanation: {st.session_state[help_key]}
+                                        Richard's follow-up question: "{follow_q}"
+                            
+                                        Answer his specific question clearly and simply, using a short example. Do not move on until he understands."""
+                                        reply = ask_ai(follow_prompt)
+                                    st.session_state[chat_key].append({"role": "assistant", "content": reply})
+                                    st.rerun()
                         rec_key = f"rec_{idx}"
                         if rec_key not in st.session_state:
                             with st.spinner("Generating a similar question..."):
