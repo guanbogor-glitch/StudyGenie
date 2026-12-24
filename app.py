@@ -135,6 +135,45 @@ def ask_ai(prompt, config=None):
                 time.sleep(2 ** attempt)
                 continue
     raise Exception("AI is temporarily unavailable. Please try again.")
+import streamlit.components.v1 as components
+
+def add_read_aloud_button(text):
+    safe_text = (
+        text.replace("\\", "\\\\")
+            .replace("'", "\\'")
+            .replace("\n", " ")
+            .replace('"', '\\"')
+    )
+    components.html(f"""
+        <div style="display:flex; gap:8px; align-items:center; margin-top:4px;">
+            <button onclick="speakText('{safe_text}')" style="
+                background:#2196F3;color:white;border:none;padding:5px 10px;
+                border-radius:8px;cursor:pointer;font-size:13px;">
+                🔊 Read Aloud
+            </button>
+            <button onclick="window.speechSynthesis.cancel()" style="
+                background:#555;color:white;border:none;padding:5px 10px;
+                border-radius:8px;cursor:pointer;font-size:13px;">
+                ⏹ Stop
+            </button>
+        </div>
+        <script>
+        function speakText(text) {{
+            if (localStorage.getItem("sg_muted") === "true") return;
+            window.speechSynthesis.cancel();
+            var u = new SpeechSynthesisUtterance(text);
+            u.lang = 'en-GB';
+            u.rate = 0.95;
+            var savedVoice = localStorage.getItem("sg_voice");
+            if (savedVoice) {{
+                var voices = window.speechSynthesis.getVoices();
+                var chosen = voices.find(v => v.name === savedVoice);
+                if (chosen) u.voice = chosen;
+            }}
+            window.speechSynthesis.speak(u);
+        }}
+        </script>
+    """, height=45)
 
 # ==========================================
 # 3. XP & HELPER FUNCTIONS
@@ -188,8 +227,50 @@ with st.sidebar:
     st.write(f"**Badge:** {badge}")
     st.progress(min(xp / 2500.0, 1.0))
     st.write(f"**XP:** {xp} points")
-    
-    st.divider()
+    st.subheader("🔊 Audio Settings")
+        components.html("""
+        <div style="background:#1c2333; padding:10px; border-radius:10px; color:white;">
+            <label style="font-size:13px;">Voice: </label>
+            <select id="voiceSelect" onchange="localStorage.setItem('sg_voice', this.value)"
+                style="padding:4px; border-radius:6px; width:100%; margin-bottom:8px;"></select>
+            <label style="font-size:13px; margin-right:12px;">
+                <input type="checkbox" id="muteBox" 
+                    onchange="localStorage.setItem('sg_muted', this.checked ? 'true' : 'false')"> 
+                🔇 Mute
+            </label>
+            <label style="font-size:13px;">
+                <input type="checkbox" id="autoReadBox" 
+                    onchange="localStorage.setItem('sg_autoread', this.checked ? 'true' : 'false')"> 
+                ▶️ Auto-Read
+            </label>
+        </div>
+        <script>
+        function loadVoices() {
+            var voices = window.speechSynthesis.getVoices();
+            var sel = document.getElementById("voiceSelect");
+            sel.innerHTML = "";
+            voices.sort(function(a, b) {
+                var aGB = a.lang.startsWith('en-GB') ? 0 : 1;
+                var bGB = b.lang.startsWith('en-GB') ? 0 : 1;
+                return aGB - bGB;
+            });
+            voices.forEach(function(v) {
+                var opt = document.createElement("option");
+                opt.value = v.name;
+                opt.textContent = v.name + " (" + v.lang + ")";
+                sel.appendChild(opt);
+            });
+            var saved = localStorage.getItem("sg_voice");
+            if (saved) sel.value = saved;
+            document.getElementById("muteBox").checked = localStorage.getItem("sg_muted") === "true";
+            document.getElementById("autoReadBox").checked = localStorage.getItem("sg_autoread") === "true";
+        }
+        window.speechSynthesis.onvoiceschanged = loadVoices;
+        setTimeout(loadVoices, 300);
+        </script>
+        """, height=140)
+        st.divider()
+   
     st.header("🔐 Login")
     user_mode = st.radio("Mode:", ["Student (Richard)", "Developer (Parent)"])
     
@@ -437,6 +518,27 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
     if st.session_state.get("mode") == "home":
         st.write("Welcome Richard! Choose your study mode:")
         
+        # Resume Learning check
+        if db_fs and not st.session_state.get("test_mode"):
+                try:
+                    recent_sessions = db_fs.collection("Sessions").order_by("last_updated", direction=firestore.Query.DESCENDING).limit(1).stream()
+                    for sess in recent_sessions:
+                        s_data = sess.to_dict()
+                        if s_data.get("chat_history"):
+                            with st.container():
+                                st.info(f"📚 **Unfinished Lesson:** {s_data.get('subj')} - {s_data.get('chap')}")
+                                if st.button("▶️ Resume Learning", key="resume_btn"):
+                                    st.session_state.mode = "study_chat"
+                                    st.session_state.study_info = (s_data.get('subj'), s_data.get('book'), s_data.get('chap'))
+                                    st.session_state.chat_history = s_data.get('chat_history', [])
+                                    st.session_state.current_subtopic_idx = s_data.get('subtopic_idx', 0)
+                                    st.session_state.completed_subtopics = s_data.get('completed_subtopics', [])
+                                    st.session_state.study_started = True
+                                    st.session_state.session_id = sess.id
+                                    st.rerun()
+                except Exception:
+                    pass
+        
         subj = st.selectbox("Subject:", list(CURRICULUM.keys()))
         book = st.selectbox("Book:", list(CURRICULUM[subj].keys()))
         chap = st.selectbox("Chapter:", list(CURRICULUM[subj][book].keys()))
@@ -451,6 +553,8 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                 st.session_state.chat_history = []
                 st.session_state.study_started = False
                 st.session_state.current_subtopic_idx = 0
+                st.session_state.completed_subtropics = []
+                st.session_state.session_id = str(uuid.uuid4())
                 st.rerun()
         with col2:
             if st.button("📝 Standard Practice"):
@@ -727,63 +831,64 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                         
                         if help_key in st.session_state:
                             st.info(st.session_state[help_key])
-                        if help_key in st.session_state:
-                                st.info(st.session_state[help_key])
-                            
-                                # --- Follow-up Q&A Chat for this mistake ---
-                                chat_key = f"rec_chat_{idx}"
-                                if chat_key not in st.session_state:
-                                    st.session_state[chat_key] = []
-                            
-                                for cmsg in st.session_state[chat_key]:
-                                    with st.chat_message(cmsg["role"]):
-                                        st.markdown(cmsg["content"])
-                            
-                                follow_q = st.text_input(
-                                    "Still confused? Ask your teacher here (e.g. Why put 0?):",
-                                    key=f"follow_input_{idx}"
-                                )
-                                if st.button("Ask Teacher", key=f"follow_btn_{idx}") and follow_q.strip():
-                                    st.session_state[chat_key].append({"role": "user", "content": follow_q})
-                                    with st.spinner("Teacher is answering..."):
-                                        follow_prompt = f"""You are a patient Sec 2 Math tutor for Richard.
-                                        Original Question: {q_data['question']}
-                                        Correct Answer: {correct_opt}
-                                        Previous Explanation: {st.session_state[help_key]}
-                                        Richard's follow-up question: "{follow_q}"
-                            
-                                        Answer his specific question clearly and simply, using a short example. Do not move on until he understands."""
-                                        reply = ask_ai(follow_prompt)
-                                    st.session_state[chat_key].append({"role": "assistant", "content": reply})
-                                    st.rerun()
-                        rec_key = f"rec_{idx}"
-                        if rec_key not in st.session_state:
-                            with st.spinner("Generating a similar question..."):
-                                rec_prompt = f"Create ONE similar multiple-choice question to this: {q_data['question']}. Output ONLY JSON: {{\"question\": \"...\", \"options\": [\"A) ...\", \"B) ...\"], \"answer\": \"A\"}}"
-                                try:
-                                    config = types.GenerateContentConfig(response_mime_type="application/json")
-                                    st.session_state[rec_key] = json.loads(ask_ai(rec_prompt, config=config))
-                                except: continue
+                            add_read_aloud_button(st.session_state[help_key])
+                    
+                            # --- Follow-up Q&A Chat for this mistake ---
+                            chat_key = f"rec_chat_{idx}"
+                            if chat_key not in st.session_state:
+                                st.session_state[chat_key] = []
                         
-                        rec_q = st.session_state[rec_key]
-                        st.markdown(f"**Recovery Question:** {rec_q['question']}")
-                        rec_ans = st.radio("Select:", ["--- Select ---"] + rec_q['options'], key=f"rec_ans_{idx}")
+                            for cmsg in st.session_state[chat_key]:
+                                with st.chat_message(cmsg["role"]):
+                                    st.markdown(cmsg["content"])
+                                    if cmsg["role"] == "assistant":
+                                        add_read_aloud_button(cmsg["content"])
                         
-                        if st.button("Submit Recovery", key=f"rec_btn_{idx}"):
-                            if rec_ans.startswith(rec_q['answer']):
-                                st.success("🎉 Correct! You have recovered from this mistake.")
-                                log_mistake_recovery(subj, q_data['question'], st.session_state.answers[idx], correct_opt, True)
-                            else:
-                                st.error(f"Still incorrect. The correct answer was {rec_q['answer']}.")
-                                with st.spinner("Teacher is explaining..."):
-                                    explain_prompt = f"""Explain step-by-step how to solve this question for a Sec 2 student:
-                                    Question: {rec_q['question']}
-                                    Correct Answer: {rec_q['answer']}
-                                    Make it simple and encouraging."""
-                                    st.info(ask_ai(explain_prompt))
-                                log_mistake_recovery(subj, q_data['question'], st.session_state.answers[idx], correct_opt, False)
+                            follow_q = st.text_input(
+                                "Still confused? Ask your teacher here (e.g. Why put 0?):",
+                                key=f"follow_input_{idx}"
+                            )
+                                    if st.button("Ask Teacher", key=f"follow_btn_{idx}") and follow_q.strip():
+                                        st.session_state[chat_key].append({"role": "user", "content": follow_q})
+                                        with st.spinner("Teacher is answering..."):
+                                            follow_prompt = f"""You are a patient Sec 2 Math tutor for Richard.
+                                            Original Question: {q_data['question']}
+                                            Correct Answer: {correct_opt}
+                                            Previous Explanation: {st.session_state[help_key]}
+                                            Richard's follow-up question: "{follow_q}"
+                                
+                                            Answer his specific question clearly and simply, using a short example. Do not move on until he understands."""
+                                            reply = ask_ai(follow_prompt)
+                                        st.session_state[chat_key].append({"role": "assistant", "content": reply})
+                                        st.rerun()
+                            rec_key = f"rec_{idx}"
+                            if rec_key not in st.session_state:
+                                with st.spinner("Generating a similar question..."):
+                                    rec_prompt = f"Create ONE similar multiple-choice question to this: {q_data['question']}. Output ONLY JSON: {{\"question\": \"...\", \"options\": [\"A) ...\", \"B) ...\"], \"answer\": \"A\"}}"
+                                    try:
+                                        config = types.GenerateContentConfig(response_mime_type="application/json")
+                                        st.session_state[rec_key] = json.loads(ask_ai(rec_prompt, config=config))
+                                    except: continue
+                            
+                            rec_q = st.session_state[rec_key]
+                            st.markdown(f"**Recovery Question:** {rec_q['question']}")
+                            rec_ans = st.radio("Select:", ["--- Select ---"] + rec_q['options'], key=f"rec_ans_{idx}")
+                            
+                            if st.button("Submit Recovery", key=f"rec_btn_{idx}"):
+                                if rec_ans.startswith(rec_q['answer']):
+                                    st.success("🎉 Correct! You have recovered from this mistake.")
+                                    log_mistake_recovery(subj, q_data['question'], st.session_state.answers[idx], correct_opt, True)
+                                else:
+                                    st.error(f"Still incorrect. The correct answer was {rec_q['answer']}.")
+                                    with st.spinner("Teacher is explaining..."):
+                                        explain_prompt = f"""Explain step-by-step how to solve this question for a Sec 2 student:
+                                        Question: {rec_q['question']}
+                                        Correct Answer: {rec_q['answer']}
+                                        Make it simple and encouraging."""
+                                        st.info(ask_ai(explain_prompt))
+                                    log_mistake_recovery(subj, q_data['question'], st.session_state.answers[idx], correct_opt, False)
                 
-                if st.button("Return Home"):
-                    st.session_state.mode = "home"
-                    st.session_state.test_results = None
-                    st.rerun()
+                            if st.button("Return Home"):
+                                st.session_state.mode = "home"
+                                st.session_state.test_results = None
+                                st.rerun()
