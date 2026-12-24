@@ -832,63 +832,84 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                         if help_key in st.session_state:
                             st.info(st.session_state[help_key])
                             add_read_aloud_button(st.session_state[help_key])
-                    
-                            # --- Follow-up Q&A Chat for this mistake ---
-                            chat_key = f"rec_chat_{idx}"
-                            if chat_key not in st.session_state:
-                                st.session_state[chat_key] = []
+                                                                        
+                        # --- Recovery Question ---
+                                rec_key = f"rec_{idx}"
+                                if rec_key not in st.session_state:
+                                    with st.spinner("Generating a similar question..."):
+                                        rec_prompt = f"Create ONE similar multiple-choice question to this: {q_data['question']}. Output ONLY JSON: {{\"question\": \"...\", \"options\": [\"A) ...\", \"B) ...\"], \"answer\": \"A\"}}"
+                                        try:
+                                            config = types.GenerateContentConfig(response_mime_type="application/json")
+                                            st.session_state[rec_key] = json.loads(ask_ai(rec_prompt, config=config))
+                                        except:
+                                            continue
                         
-                            for cmsg in st.session_state[chat_key]:
-                                with st.chat_message(cmsg["role"]):
-                                    st.markdown(cmsg["content"])
-                                    if cmsg["role"] == "assistant":
-                                        add_read_aloud_button(cmsg["content"])
+                                rec_q = st.session_state[rec_key]
+                                st.markdown(f"**Recovery Question:** {rec_q['question']}")
+                                rec_ans = st.radio("Select:", ["--- Select ---"] + rec_q['options'], key=f"rec_ans_{idx}")
                         
-                    follow_q = st.text_input(
-                    "Still confused? Ask your teacher here (e.g. Why put 0?):",
-                    key=f"follow_input_{idx}"
-                    )
-                        if st.button("Ask Teacher", key=f"follow_btn_{idx}") and follow_q.strip():
-                           st.session_state[chat_key].append({"role": "user", "content": follow_q})
-                           with st.spinner("Teacher is answering..."):
-                           follow_prompt = f"""You are a patient Sec 2 Math tutor for Richard.
-                           Original Question: {q_data['question']}
-                           Correct Answer: {correct_opt}
-                                   Previous Explanation: {st.session_state[help_key]}
-                                   Richard's follow-up question: "{follow_q}"
-                                
-                                   Answer his specific question clearly and simply, using a short example. Do not move on until he understands."""
-                                   reply = ask_ai(follow_prompt)
-                            st.session_state[chat_key].append({"role": "assistant", "content": reply})
-                            st.rerun()
-                            rec_key = f"rec_{idx}"
-                            if rec_key not in st.session_state:
-                                with st.spinner("Generating a similar question..."):
-                                    rec_prompt = f"Create ONE similar multiple-choice question to this: {q_data['question']}. Output ONLY JSON: {{\"question\": \"...\", \"options\": [\"A) ...\", \"B) ...\"], \"answer\": \"A\"}}"
-                                    try:
-                                        config = types.GenerateContentConfig(response_mime_type="application/json")
-                                        st.session_state[rec_key] = json.loads(ask_ai(rec_prompt, config=config))
-                                    except: continue
-                            
-                            rec_q = st.session_state[rec_key]
-                            st.markdown(f"**Recovery Question:** {rec_q['question']}")
-                            rec_ans = st.radio("Select:", ["--- Select ---"] + rec_q['options'], key=f"rec_ans_{idx}")
-                            
-                            if st.button("Submit Recovery", key=f"rec_btn_{idx}"):
-                                if rec_ans.startswith(rec_q['answer']):
-                                    st.success("🎉 Correct! You have recovered from this mistake.")
-                                    log_mistake_recovery(subj, q_data['question'], st.session_state.answers[idx], correct_opt, True)
-                                else:
-                                    st.error(f"Still incorrect. The correct answer was {rec_q['answer']}.")
+                                if st.button("Submit Recovery", key=f"rec_btn_{idx}"):
+                                    if rec_ans.startswith(rec_q['answer']):
+                                        st.success("🎉 Correct! You have recovered from this mistake.")
+                                        log_mistake_recovery(subj, q_data['question'], st.session_state.answers[idx], correct_opt, True)
+                                    else:
+                                        st.error(f"Still incorrect. The correct answer was {rec_q['answer']}.")
+                                        with st.spinner("Teacher is explaining..."):
+                                            explain_prompt = f"""Explain step-by-step how to solve this question for a Sec 2 student:
+                                            Question: {rec_q['question']}
+                                            Correct Answer: {rec_q['answer']}
+                                            Make it simple and encouraging."""
+                                            st.info(ask_ai(explain_prompt))
+                                        log_mistake_recovery(subj, q_data['question'], st.session_state.answers[idx], correct_opt, False)
+                        
+                                # --- Step-by-Step Help Button ---
+                                help_key = f"help_shown_{idx}"
+                                if st.button("💡 Show Me How (Step-by-Step Help)", key=f"help_btn_{idx}"):
                                     with st.spinner("Teacher is explaining..."):
-                                        explain_prompt = f"""Explain step-by-step how to solve this question for a Sec 2 student:
-                                        Question: {rec_q['question']}
-                                        Correct Answer: {rec_q['answer']}
-                                        Make it simple and encouraging."""
-                                        st.info(ask_ai(explain_prompt))
-                                    log_mistake_recovery(subj, q_data['question'], st.session_state.answers[idx], correct_opt, False)
-                
-                            if st.button("Return Home"):
-                                st.session_state.mode = "home"
-                                st.session_state.test_results = None
-                                st.rerun()
+                                        help_prompt = f"""Richard got this Sec 2 Math question wrong:
+                                        Question: {q_data['question']}
+                                        Options: {q_data['options']}
+                                        His Answer: {st.session_state.answers[idx]}
+                                        Correct Answer: {correct_opt}
+                        
+                                        Explain step-by-step HOW to solve this question in simple, encouraging language for a Sec 2 student. Do not just give the answer — walk him through the method."""
+                                        st.session_state[help_key] = ask_ai(help_prompt)
+                        
+                                # --- Help Explanation + Follow-up Chat ---
+                                if help_key in st.session_state:
+                                    st.info(st.session_state[help_key])
+                                    add_read_aloud_button(st.session_state[help_key])
+                        
+                                    # --- Follow-up Q&A Chat for this mistake ---
+                                    chat_key = f"rec_chat_{idx}"
+                                    if chat_key not in st.session_state:
+                                        st.session_state[chat_key] = []
+                        
+                                    for cmsg in st.session_state[chat_key]:
+                                        with st.chat_message(cmsg["role"]):
+                                            st.markdown(cmsg["content"])
+                                            if cmsg["role"] == "assistant":
+                                                add_read_aloud_button(cmsg["content"])
+                        
+                                    follow_q = st.text_input(
+                                        "Still confused? Ask your teacher here (e.g. Why put 0?):",
+                                        key=f"follow_input_{idx}"
+                                    )
+                                    if st.button("Ask Teacher", key=f"follow_btn_{idx}") and follow_q.strip():
+                                        st.session_state[chat_key].append({"role": "user", "content": follow_q})
+                                        with st.spinner("Teacher is answering..."):
+                                            follow_prompt = f"""You are a patient Sec 2 Math tutor for Richard.
+                                            Original Question: {q_data['question']}
+                                            Correct Answer: {correct_opt}
+                                            Previous Explanation: {st.session_state[help_key]}
+                                            Richard's follow-up question: "{follow_q}"
+                        
+                                            Answer his specific question clearly and simply, using a short example. Do not move on until he understands."""
+                                            reply = ask_ai(follow_prompt)
+                                        st.session_state[chat_key].append({"role": "assistant", "content": reply})
+                                        st.rerun()
+                        
+                        if st.button("Return Home"):
+                            st.session_state.mode = "home"
+                            st.session_state.test_results = None
+                            st.rerun()
