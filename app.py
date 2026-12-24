@@ -745,14 +745,14 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                                 st.success("🎉 Correct! You have recovered from this mistake.")
                                 log_mistake_recovery(subj, q_data['question'], st.session_state.answers[idx], correct_opt, True)
                             else:
-                            st.error(f"Still incorrect. The correct answer was {rec_q['answer']}.")
-                            with st.spinner("Teacher is explaining..."):
-                                explain_prompt = f"""Explain step-by-step how to solve this question for a Sec 2 student:
-                                Question: {rec_q['question']}
-                                Correct Answer: {rec_q['answer']}
-                                Make it simple and encouraging."""
-                                st.info(ask_ai(explain_prompt))
-                            log_mistake_recovery(subj, q_data['question'], st.session_state.answers[idx], correct_opt, False)
+                                st.error(f"Still incorrect. The correct answer was {rec_q['answer']}.")
+                                with st.spinner("Teacher is explaining..."):
+                                    explain_prompt = f"""Explain step-by-step how to solve this question for a Sec 2 student:
+                                    Question: {rec_q['question']}
+                                    Correct Answer: {rec_q['answer']}
+                                    Make it simple and encouraging."""
+                                    st.info(ask_ai(explain_prompt))
+                                log_mistake_recovery(subj, q_data['question'], st.session_state.answers[idx], correct_opt, False)
                 
                 if st.button("Return Home"):
                     st.session_state.mode = "home"
