@@ -538,36 +538,38 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                     except Exception as e:
                         st.error(f"Redeem error: {e}")
 
-    # --- 1-ON-1 TEACHING MODE ---
-    elif st.session_state.get("mode") == "study_chat":
-        subj, book, chap = st.session_state.study_info
-        subtopics = CURRICULUM.get(subj, {}).get(book, {}).get(chap, [])
-        if not subtopics:
-            st.warning(f"No subtopics found for: {chap}")
-        st.header(f"🧑‍🏫 1-on-1 Lesson: {subj} {book} {chap}")
-        if st.button("⬅️ Exit Lesson"):
-            st.session_state.mode = "home"
-            st.rerun()
-            
-        if not st.session_state.study_started:
-            with st.spinner("Teacher is finding the sub-topics..."):
-                context_text = ""
-            if db_fs:
-                chap_prefix = chap.split(":")[0].strip()      # "Ch 1"
-                chap_num = chap_prefix.replace("Ch", "").strip()  # "1"
-                docs = db_fs.collection("materials").where("subject", "==", subj).stream()
-                for doc in docs:
-                    d = doc.to_dict()
-                    stored_chap = str(d.get("chapter", ""))
-                    file_name = str(d.get("file_name", "")).lower()
-                    if (chap_prefix in stored_chap or f"Ch{chap_num}" in stored_chap.replace(" ", "")) and "answer key" not in file_name:
-                        context_text += d.get("extracted_text", "")
+         # --- 1-ON-1 TEACHING MODE ---
+        elif st.session_state.get("mode") == "study_chat":
+            subj, book, chap = st.session_state.study_info
+            subtopics = CURRICULUM.get(subj, {}).get(book, {}).get(chap, [])
+            if not subtopics:
+                st.warning(f"No subtopics found for: {chap}")
+            st.header(f"🧑‍🏫 1-on-1 Lesson: {subj} {book} {chap}")
+            if st.button("⬅️ Exit Lesson"):
+                st.session_state.mode = "home"
+                st.rerun()
                 
-                if len(context_text) < 100:
-                    st.warning("No textbook PDF uploaded yet. Using the MOE Syllabus Map instead.")
-                    st.session_state.textbook_text = f"Subject: {subj}, Book: {book}, Chapter: {chap}. Subtopics: {', '.join(subtopics)}"
-                else:
-                    st.session_state.textbook_text = context_text[:8000]
+            if not st.session_state.study_started:
+                with st.spinner("Teacher is finding the sub-topics..."):
+                    context_text = ""
+                    if db_fs:
+                        chap_prefix = chap.split(":")[0].strip()          # "Ch 1"
+                        chap_num = chap_prefix.replace("Ch", "").strip()   # "1"
+                        docs = db_fs.collection("materials").where("subject", "==", subj).stream()
+                        for doc in docs:
+                            d = doc.to_dict()
+                            stored_chap = str(d.get("chapter", ""))
+                            file_name = str(d.get("file_name", "")).lower()
+                            if (chap_prefix in stored_chap or f"Ch{chap_num}" in stored_chap.replace(" ", "")) and "answer key" not in file_name:
+                                context_text += d.get("extracted_text", "")
+                    
+                    if len(context_text) < 100:
+                        st.warning("No textbook PDF uploaded yet. Using the MOE Syllabus Map instead.")
+                        st.session_state.textbook_text = f"Subject: {subj}, Book: {book}, Chapter: {chap}. Subtopics: {', '.join(subtopics)}"
+                    else:
+                        st.session_state.textbook_text = context_text[:8000]
+        
+                    # THIS MUST RUN FOR BOTH PDF AND FALLBACK:
                     initial_prompt = f"""You are a patient, fun 1-on-1 MOE tutor for Richard. 
                         Textbook Context: {st.session_state.textbook_text}
                         
@@ -583,35 +585,35 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                         st.error(f"Failed to load lesson. Error: {e}")
                     st.session_state.study_started = True
                     st.rerun()
-
-        for msg in st.session_state.chat_history:
-            with st.chat_message(msg["role"]):
-                st.markdown(msg["content"])
-
-        if prompt := st.chat_input("Type your answer here..."):
-            st.session_state.chat_history.append({"role": "user", "content": prompt})
-            with st.chat_message("user"):
-                st.markdown(prompt)
-
-            with st.chat_message("assistant"):
-                with st.spinner("Thinking..."):
-                    history_str = "\n".join([f"{m['role']}: {m['content']}" for m in st.session_state.chat_history])
-                    current_subtopic = subtopics[st.session_state.current_subtopic_idx]
-                    next_subtopic = subtopics[st.session_state.current_subtopic_idx + 1] if st.session_state.current_subtopic_idx + 1 < len(subtopics) else "None"
-                    
-                    chat_prompt = f"""You are a 1-on-1 MOE tutor. Context: {st.session_state.textbook_text}
-                        Current Sub-topic: "{current_subtopic}". Next (DO NOT TEACH YET): "{next_subtopic}".
-                        Conversation: {history_str}
-                        RULES: 
-                        1. If he is correct, praise him and teach {next_subtopic}. Include a text-based graph if relevant.
-                        2. If he is wrong, gently correct him (e.g., "Almost! You forgot to..."). Then ask a similar question.
-                        3. Keep it conversational and encouraging."""
-                    
-                    response = ask_ai(chat_prompt)
-                    if "move to" in response.lower() and next_subtopic != "None":
-                        st.session_state.current_subtopic_idx += 1
-                    st.session_state.chat_history.append({"role": "assistant", "content": response})
-                    st.markdown(response)
+        
+            for msg in st.session_state.chat_history:
+                with st.chat_message(msg["role"]):
+                    st.markdown(msg["content"])
+        
+            if prompt := st.chat_input("Type your answer here..."):
+                st.session_state.chat_history.append({"role": "user", "content": prompt})
+                with st.chat_message("user"):
+                    st.markdown(prompt)
+        
+                with st.chat_message("assistant"):
+                    with st.spinner("Thinking..."):
+                        history_str = "\n".join([f"{m['role']}: {m['content']}" for m in st.session_state.chat_history])
+                        current_subtopic = subtopics[st.session_state.current_subtopic_idx]
+                        next_subtopic = subtopics[st.session_state.current_subtopic_idx + 1] if st.session_state.current_subtopic_idx + 1 < len(subtopics) else "None"
+                        
+                        chat_prompt = f"""You are a 1-on-1 MOE tutor. Context: {st.session_state.textbook_text}
+                            Current Sub-topic: "{current_subtopic}". Next (DO NOT TEACH YET): "{next_subtopic}".
+                            Conversation: {history_str}
+                            RULES: 
+                            1. If he is correct, praise him and teach {next_subtopic}. Include a text-based graph if relevant.
+                            2. If he is wrong, gently correct him (e.g., "Almost! You forgot to..."). Then ask a similar question.
+                            3. Keep it conversational and encouraging."""
+                        
+                        response = ask_ai(chat_prompt)
+                        if "move to" in response.lower() and next_subtopic != "None":
+                            st.session_state.current_subtopic_idx += 1
+                        st.session_state.chat_history.append({"role": "assistant", "content": response})
+                        st.markdown(response)
 
     # --- TEST MODE ---
     elif st.session_state.get("mode") == "test":
