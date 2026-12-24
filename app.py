@@ -417,9 +417,13 @@ if st.session_state.get("is_dev") and not st.session_state.get("test_mode"):
                     st.write(f"**{data.get('subject')}** | {data.get('book_level')} | {data.get('chapter')} | {data.get('type')} | `{data.get('file_name')}`")
                 with col2:
                     if st.button("🗑️", key=f"del_{doc.id}"):
-                        bucket.blob(data['gcs_path']).delete()
+                        try:
+                            if data.get('gcs_path'):
+                                bucket.blob(data['gcs_path']).delete()
+                        except Exception:
+                            pass
                         db_fs.collection("materials").document(doc.id).delete()
-                        st.rerun()        
+                        st.rerun()
 # ==========================================
 # 6. STUDENT VIEW
 # ==========================================
@@ -549,8 +553,14 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
             with st.spinner("Teacher is finding the sub-topics..."):
                 context_text = ""
                 if db_fs:
-                    docs = db_fs.collection("materials").where("subject", "==", subj).where("chapter", "==", chap).stream()
-                    for doc in docs: context_text += doc.to_dict().get("extracted_text", "")
+                    chap_prefix = chap.split(":")[0].strip()  # e.g. "Ch 1"
+                    docs = db_fs.collection("materials").where("subject", "==", subj).stream()
+                    for doc in docs:
+                        d = doc.to_dict()
+                        stored_chap = str(d.get("chapter", ""))
+                        file_name = str(d.get("file_name", "")).lower()
+                        if stored_chap.startswith(chap_prefix) and "answer key" not in file_name:
+                            context_text += d.get("extracted_text", "")
                 
                 if len(context_text) < 100:
                     st.warning("No textbook PDF uploaded yet. Using the MOE Syllabus Map instead.")
@@ -615,8 +625,15 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
             with st.spinner("Teacher is preparing 10 questions..."):
                 context_text = ""
                 if db_fs:
-                    docs = db_fs.collection("materials").where("subject", "==", subj).where("chapter", "==", chap).limit(1).stream()
-                    for d in docs: context_text = d.to_dict().get("extracted_text", "")
+                    chap_prefix = chap.split(":")[0].strip()
+                    docs = db_fs.collection("materials").where("subject", "==", subj).stream()
+                    for d in docs:
+                        data = d.to_dict()
+                        stored_chap = str(data.get("chapter", ""))
+                        file_name = str(data.get("file_name", "")).lower()
+                        if stored_chap.startswith(chap_prefix) and "answer key" not in file_name:
+                            context_text += data.get("extracted_text", "")
+                            break
                 
                 subtopics = ", ".join(CURRICULUM.get(subj, {}).get(book, {}).get(chap, []))
                 if len(context_text) < 100:
