@@ -539,202 +539,202 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                         st.error(f"Redeem error: {e}")
 
          # --- 1-ON-1 TEACHING MODE ---
-        elif st.session_state.get("mode") == "study_chat":
-            subj, book, chap = st.session_state.study_info
-            subtopics = CURRICULUM.get(subj, {}).get(book, {}).get(chap, [])
-            if not subtopics:
-                st.warning(f"No subtopics found for: {chap}")
-            st.header(f"🧑‍🏫 1-on-1 Lesson: {subj} {book} {chap}")
-            if st.button("⬅️ Exit Lesson"):
+            elif st.session_state.get("mode") == "study_chat":
+                subj, book, chap = st.session_state.study_info
+                subtopics = CURRICULUM.get(subj, {}).get(book, {}).get(chap, [])
+                if not subtopics:
+                    st.warning(f"No subtopics found for: {chap}")
+                st.header(f"🧑‍🏫 1-on-1 Lesson: {subj} {book} {chap}")
+                if st.button("⬅️ Exit Lesson"):
+                    st.session_state.mode = "home"
+                    st.rerun()
+                    
+                if not st.session_state.study_started:
+                    with st.spinner("Teacher is finding the sub-topics..."):
+                        context_text = ""
+                        if db_fs:
+                            chap_prefix = chap.split(":")[0].strip()          # "Ch 1"
+                            chap_num = chap_prefix.replace("Ch", "").strip()   # "1"
+                            docs = db_fs.collection("materials").where("subject", "==", subj).stream()
+                            for doc in docs:
+                                d = doc.to_dict()
+                                stored_chap = str(d.get("chapter", ""))
+                                file_name = str(d.get("file_name", "")).lower()
+                                if (chap_prefix in stored_chap or f"Ch{chap_num}" in stored_chap.replace(" ", "")) and "answer key" not in file_name:
+                                    context_text += d.get("extracted_text", "")
+                        
+                        if len(context_text) < 100:
+                            st.warning("No textbook PDF uploaded yet. Using the MOE Syllabus Map instead.")
+                            st.session_state.textbook_text = f"Subject: {subj}, Book: {book}, Chapter: {chap}. Subtopics: {', '.join(subtopics)}"
+                        else:
+                            st.session_state.textbook_text = context_text[:8000]
+            
+                        # THIS MUST RUN FOR BOTH PDF AND FALLBACK:
+                        initial_prompt = f"""You are a patient, fun 1-on-1 MOE tutor for Richard. 
+                            Textbook Context: {st.session_state.textbook_text}
+                            
+                            TASK:
+                            1. Look at the Subtopics/Table of Contents in the text above. Start with the VERY FIRST sub-topic listed (e.g., 1.1 Equations of straight lines).
+                            2. Explain the concept using a simple analogy. 
+                            3. IMPORTANT: Draw a simple text-based graph (ASCII art) or diagram to help him visualize it. 
+                            4. End by asking Richard ONE simple question."""
+                        try:
+                            first_response = ask_ai(initial_prompt)
+                            st.session_state.chat_history.append({"role": "assistant", "content": first_response})
+                        except Exception as e:
+                            st.error(f"Failed to load lesson. Error: {e}")
+                        st.session_state.study_started = True
+                        st.rerun()
+            
+                for msg in st.session_state.chat_history:
+                    with st.chat_message(msg["role"]):
+                        st.markdown(msg["content"])
+            
+                if prompt := st.chat_input("Type your answer here..."):
+                    st.session_state.chat_history.append({"role": "user", "content": prompt})
+                    with st.chat_message("user"):
+                        st.markdown(prompt)
+            
+                    with st.chat_message("assistant"):
+                        with st.spinner("Thinking..."):
+                            history_str = "\n".join([f"{m['role']}: {m['content']}" for m in st.session_state.chat_history])
+                            current_subtopic = subtopics[st.session_state.current_subtopic_idx]
+                            next_subtopic = subtopics[st.session_state.current_subtopic_idx + 1] if st.session_state.current_subtopic_idx + 1 < len(subtopics) else "None"
+                            
+                            chat_prompt = f"""You are a 1-on-1 MOE tutor. Context: {st.session_state.textbook_text}
+                                Current Sub-topic: "{current_subtopic}". Next (DO NOT TEACH YET): "{next_subtopic}".
+                                Conversation: {history_str}
+                                RULES: 
+                                1. If he is correct, praise him and teach {next_subtopic}. Include a text-based graph if relevant.
+                                2. If he is wrong, gently correct him (e.g., "Almost! You forgot to..."). Then ask a similar question.
+                                3. Keep it conversational and encouraging."""
+                            
+                            response = ask_ai(chat_prompt)
+                            if "move to" in response.lower() and next_subtopic != "None":
+                                st.session_state.current_subtopic_idx += 1
+                            st.session_state.chat_history.append({"role": "assistant", "content": response})
+                            st.markdown(response)
+    
+        # --- TEST MODE ---
+        elif st.session_state.get("mode") == "test":
+            subj, book, chap = st.session_state.test_info
+            
+            if st.button("⬅️ Exit Test"):
                 st.session_state.mode = "home"
                 st.rerun()
                 
-            if not st.session_state.study_started:
-                with st.spinner("Teacher is finding the sub-topics..."):
+            if st.session_state.get("test_results") is None and st.session_state.get("current_test") is None:
+                st.header("📝 Generating your test...")
+                with st.spinner("Teacher is preparing 10 questions..."):
                     context_text = ""
                     if db_fs:
-                        chap_prefix = chap.split(":")[0].strip()          # "Ch 1"
-                        chap_num = chap_prefix.replace("Ch", "").strip()   # "1"
+                        chap_prefix = chap.split(":")[0].strip()
+                        chap_num = chap_prefix.replace("Ch", "").strip()
                         docs = db_fs.collection("materials").where("subject", "==", subj).stream()
-                        for doc in docs:
-                            d = doc.to_dict()
-                            stored_chap = str(d.get("chapter", ""))
-                            file_name = str(d.get("file_name", "")).lower()
+                        for d in docs:
+                            data = d.to_dict()
+                            stored_chap = str(data.get("chapter", ""))
+                            file_name = str(data.get("file_name", "")).lower()
                             if (chap_prefix in stored_chap or f"Ch{chap_num}" in stored_chap.replace(" ", "")) and "answer key" not in file_name:
-                                context_text += d.get("extracted_text", "")
+                                context_text += data.get("extracted_text", "")
+                                break
                     
+                    subtopics = ", ".join(CURRICULUM.get(subj, {}).get(book, {}).get(chap, []))
                     if len(context_text) < 100:
-                        st.warning("No textbook PDF uploaded yet. Using the MOE Syllabus Map instead.")
-                        st.session_state.textbook_text = f"Subject: {subj}, Book: {book}, Chapter: {chap}. Subtopics: {', '.join(subtopics)}"
-                    else:
-                        st.session_state.textbook_text = context_text[:8000]
-        
-                    # THIS MUST RUN FOR BOTH PDF AND FALLBACK:
-                    initial_prompt = f"""You are a patient, fun 1-on-1 MOE tutor for Richard. 
-                        Textbook Context: {st.session_state.textbook_text}
-                        
-                        TASK:
-                        1. Look at the Subtopics/Table of Contents in the text above. Start with the VERY FIRST sub-topic listed (e.g., 1.1 Equations of straight lines).
-                        2. Explain the concept using a simple analogy. 
-                        3. IMPORTANT: Draw a simple text-based graph (ASCII art) or diagram to help him visualize it. 
-                        4. End by asking Richard ONE simple question."""
+                        context_text = f"Subject: {subj}, Book: {book}, Chapter: {chap}. Use MOE Sec 2 syllabus subtopics: {subtopics}."
+                    prompt = f"""Here is material from Richard's textbook:
+                    {context_text}
+                    The syllabus for this chapter is strictly: {subtopics}.
+                    Generate exactly 10 multiple-choice questions. Output ONLY a valid JSON array: [{{"question": "...", "options": ["A) ...", "B) ..."], "answer": "A"}}]
+                    """
                     try:
-                        first_response = ask_ai(initial_prompt)
-                        st.session_state.chat_history.append({"role": "assistant", "content": first_response})
+                        config = types.GenerateContentConfig(response_mime_type="application/json")
+                        raw_json = ask_ai(prompt, config=config)
+                        if raw_json.startswith("```json"): raw_json = raw_json[7:-3]
+                        st.session_state.current_test = json.loads(raw_json)
+                        st.rerun()
                     except Exception as e:
-                        st.error(f"Failed to load lesson. Error: {e}")
-                    st.session_state.study_started = True
-                    st.rerun()
-        
-            for msg in st.session_state.chat_history:
-                with st.chat_message(msg["role"]):
-                    st.markdown(msg["content"])
-        
-            if prompt := st.chat_input("Type your answer here..."):
-                st.session_state.chat_history.append({"role": "user", "content": prompt})
-                with st.chat_message("user"):
-                    st.markdown(prompt)
-        
-                with st.chat_message("assistant"):
-                    with st.spinner("Thinking..."):
-                        history_str = "\n".join([f"{m['role']}: {m['content']}" for m in st.session_state.chat_history])
-                        current_subtopic = subtopics[st.session_state.current_subtopic_idx]
-                        next_subtopic = subtopics[st.session_state.current_subtopic_idx + 1] if st.session_state.current_subtopic_idx + 1 < len(subtopics) else "None"
-                        
-                        chat_prompt = f"""You are a 1-on-1 MOE tutor. Context: {st.session_state.textbook_text}
-                            Current Sub-topic: "{current_subtopic}". Next (DO NOT TEACH YET): "{next_subtopic}".
-                            Conversation: {history_str}
-                            RULES: 
-                            1. If he is correct, praise him and teach {next_subtopic}. Include a text-based graph if relevant.
-                            2. If he is wrong, gently correct him (e.g., "Almost! You forgot to..."). Then ask a similar question.
-                            3. Keep it conversational and encouraging."""
-                        
-                        response = ask_ai(chat_prompt)
-                        if "move to" in response.lower() and next_subtopic != "None":
-                            st.session_state.current_subtopic_idx += 1
-                        st.session_state.chat_history.append({"role": "assistant", "content": response})
-                        st.markdown(response)
-
-    # --- TEST MODE ---
-    elif st.session_state.get("mode") == "test":
-        subj, book, chap = st.session_state.test_info
-        
-        if st.button("⬅️ Exit Test"):
-            st.session_state.mode = "home"
-            st.rerun()
-            
-        if st.session_state.get("test_results") is None and st.session_state.get("current_test") is None:
-            st.header("📝 Generating your test...")
-            with st.spinner("Teacher is preparing 10 questions..."):
-                context_text = ""
-                if db_fs:
-                    chap_prefix = chap.split(":")[0].strip()
-                    chap_num = chap_prefix.replace("Ch", "").strip()
-                    docs = db_fs.collection("materials").where("subject", "==", subj).stream()
-                    for d in docs:
-                        data = d.to_dict()
-                        stored_chap = str(data.get("chapter", ""))
-                        file_name = str(data.get("file_name", "")).lower()
-                        if (chap_prefix in stored_chap or f"Ch{chap_num}" in stored_chap.replace(" ", "")) and "answer key" not in file_name:
-                            context_text += data.get("extracted_text", "")
-                            break
+                        st.error(f"Failed: {e}")
+                        if st.button("Try Again"): st.rerun()
+                        st.stop()
+    
+            if st.session_state.get("test_results") is None:
+                test_data = st.session_state.current_test
+                total_q = len(test_data)
+                curr_idx = st.session_state.q_idx
                 
-                subtopics = ", ".join(CURRICULUM.get(subj, {}).get(book, {}).get(chap, []))
-                if len(context_text) < 100:
-                    context_text = f"Subject: {subj}, Book: {book}, Chapter: {chap}. Use MOE Sec 2 syllabus subtopics: {subtopics}."
-                prompt = f"""Here is material from Richard's textbook:
-                {context_text}
-                The syllabus for this chapter is strictly: {subtopics}.
-                Generate exactly 10 multiple-choice questions. Output ONLY a valid JSON array: [{{"question": "...", "options": ["A) ...", "B) ..."], "answer": "A"}}]
-                """
-                try:
-                    config = types.GenerateContentConfig(response_mime_type="application/json")
-                    raw_json = ask_ai(prompt, config=config)
-                    if raw_json.startswith("```json"): raw_json = raw_json[7:-3]
-                    st.session_state.current_test = json.loads(raw_json)
-                    st.rerun()
-                except Exception as e:
-                    st.error(f"Failed: {e}")
-                    if st.button("Try Again"): st.rerun()
-                    st.stop()
-
-        if st.session_state.get("test_results") is None:
-            test_data = st.session_state.current_test
-            total_q = len(test_data)
-            curr_idx = st.session_state.q_idx
-            
-            if curr_idx < total_q:
-                st.header(f"📝 Question {curr_idx + 1} of {total_q}")
-                q_data = test_data[curr_idx]
-                
-                st.markdown(f"### {q_data['question']}")
-                ans = st.radio("Select an answer:", ["--- Select ---"] + q_data['options'], key=f"radio_{curr_idx}")
-                st.session_state.answers[curr_idx] = ans
-                
-                if st.button("Next ➡️" if curr_idx < total_q - 1 else "Submit Test 🚀"):
-                    if st.session_state.answers[curr_idx] == "--- Select ---":
-                        st.warning("Please select an answer.")
-                    elif curr_idx < total_q - 1:
-                        st.session_state.q_idx += 1
-                        st.rerun()
-                    else:
-                        st.session_state.test_results = True
-                        st.rerun()
-
-        else:
-            st.header("📊 Results & Mastery Review")
-            test_data = st.session_state.current_test
-            score = 0
-            wrong_questions = []
-            
-            for i, q in enumerate(test_data):
-                if st.session_state.answers[i].startswith(q['answer']): score += 1
-                else: wrong_questions.append((i, q))
-            
-            percentage = (score / len(test_data)) * 100
-            duration_mins = round((time.time() - st.session_state.test_start_time) / 60, 1)
-            base_xp = (score * 2) + 10
-            
-            update_mastery(subj, chap, percentage)
-            log_work_time(subj, chap, f"{score}/{len(test_data)}", base_xp, duration_mins)
-            save_progress(xp + base_xp)
-            
-            st.success(f"You scored {score}/{len(test_data)} ({percentage:.0f}%) in {duration_mins} minutes! Earned {base_xp} XP.")
-            
-            if percentage >= 80:
-                st.balloons()
-                st.info(f"🏅 **MASTERY ACHIEVED!** {chap} is now marked as MASTERED.")
-            
-            if wrong_questions:
-                st.divider()
-                st.subheader("🔍 Recovery Mode: Fix Your Mistakes")
-                for idx, q_data in wrong_questions:
-                    st.markdown(f"**Original Question:** {q_data['question']}")
-                    correct_opt = next((opt for opt in q_data['options'] if opt.startswith(q_data['answer'])), q_data['answer'])
-                    st.error(f"You answered: {st.session_state.answers[idx]} | Correct: {correct_opt}")
+                if curr_idx < total_q:
+                    st.header(f"📝 Question {curr_idx + 1} of {total_q}")
+                    q_data = test_data[curr_idx]
                     
-                    rec_key = f"rec_{idx}"
-                    if rec_key not in st.session_state:
-                        with st.spinner("Generating a similar question..."):
-                            rec_prompt = f"Create ONE similar multiple-choice question to this: {q_data['question']}. Output ONLY JSON: {{\"question\": \"...\", \"options\": [\"A) ...\", \"B) ...\"], \"answer\": \"A\"}}"
-                            try:
-                                config = types.GenerateContentConfig(response_mime_type="application/json")
-                                st.session_state[rec_key] = json.loads(ask_ai(rec_prompt, config=config))
-                            except: continue
+                    st.markdown(f"### {q_data['question']}")
+                    ans = st.radio("Select an answer:", ["--- Select ---"] + q_data['options'], key=f"radio_{curr_idx}")
+                    st.session_state.answers[curr_idx] = ans
                     
-                    rec_q = st.session_state[rec_key]
-                    st.markdown(f"**Recovery Question:** {rec_q['question']}")
-                    rec_ans = st.radio("Select:", ["--- Select ---"] + rec_q['options'], key=f"rec_ans_{idx}")
-                    
-                    if st.button("Submit Recovery", key=f"rec_btn_{idx}"):
-                        if rec_ans.startswith(rec_q['answer']):
-                            st.success("🎉 Correct! You have recovered from this mistake.")
-                            log_mistake_recovery(subj, q_data['question'], st.session_state.answers[idx], correct_opt, True)
+                    if st.button("Next ➡️" if curr_idx < total_q - 1 else "Submit Test 🚀"):
+                        if st.session_state.answers[curr_idx] == "--- Select ---":
+                            st.warning("Please select an answer.")
+                        elif curr_idx < total_q - 1:
+                            st.session_state.q_idx += 1
+                            st.rerun()
                         else:
-                            st.error(f"Still incorrect. The correct answer was {rec_q['answer']}.")
-                            log_mistake_recovery(subj, q_data['question'], st.session_state.answers[idx], correct_opt, False)
-            
-            if st.button("Return Home"):
-                st.session_state.mode = "home"
-                st.session_state.test_results = None
-                st.rerun()
+                            st.session_state.test_results = True
+                            st.rerun()
+    
+            else:
+                st.header("📊 Results & Mastery Review")
+                test_data = st.session_state.current_test
+                score = 0
+                wrong_questions = []
+                
+                for i, q in enumerate(test_data):
+                    if st.session_state.answers[i].startswith(q['answer']): score += 1
+                    else: wrong_questions.append((i, q))
+                
+                percentage = (score / len(test_data)) * 100
+                duration_mins = round((time.time() - st.session_state.test_start_time) / 60, 1)
+                base_xp = (score * 2) + 10
+                
+                update_mastery(subj, chap, percentage)
+                log_work_time(subj, chap, f"{score}/{len(test_data)}", base_xp, duration_mins)
+                save_progress(xp + base_xp)
+                
+                st.success(f"You scored {score}/{len(test_data)} ({percentage:.0f}%) in {duration_mins} minutes! Earned {base_xp} XP.")
+                
+                if percentage >= 80:
+                    st.balloons()
+                    st.info(f"🏅 **MASTERY ACHIEVED!** {chap} is now marked as MASTERED.")
+                
+                if wrong_questions:
+                    st.divider()
+                    st.subheader("🔍 Recovery Mode: Fix Your Mistakes")
+                    for idx, q_data in wrong_questions:
+                        st.markdown(f"**Original Question:** {q_data['question']}")
+                        correct_opt = next((opt for opt in q_data['options'] if opt.startswith(q_data['answer'])), q_data['answer'])
+                        st.error(f"You answered: {st.session_state.answers[idx]} | Correct: {correct_opt}")
+                        
+                        rec_key = f"rec_{idx}"
+                        if rec_key not in st.session_state:
+                            with st.spinner("Generating a similar question..."):
+                                rec_prompt = f"Create ONE similar multiple-choice question to this: {q_data['question']}. Output ONLY JSON: {{\"question\": \"...\", \"options\": [\"A) ...\", \"B) ...\"], \"answer\": \"A\"}}"
+                                try:
+                                    config = types.GenerateContentConfig(response_mime_type="application/json")
+                                    st.session_state[rec_key] = json.loads(ask_ai(rec_prompt, config=config))
+                                except: continue
+                        
+                        rec_q = st.session_state[rec_key]
+                        st.markdown(f"**Recovery Question:** {rec_q['question']}")
+                        rec_ans = st.radio("Select:", ["--- Select ---"] + rec_q['options'], key=f"rec_ans_{idx}")
+                        
+                        if st.button("Submit Recovery", key=f"rec_btn_{idx}"):
+                            if rec_ans.startswith(rec_q['answer']):
+                                st.success("🎉 Correct! You have recovered from this mistake.")
+                                log_mistake_recovery(subj, q_data['question'], st.session_state.answers[idx], correct_opt, True)
+                            else:
+                                st.error(f"Still incorrect. The correct answer was {rec_q['answer']}.")
+                                log_mistake_recovery(subj, q_data['question'], st.session_state.answers[idx], correct_opt, False)
+                
+                if st.button("Return Home"):
+                    st.session_state.mode = "home"
+                    st.session_state.test_results = None
+                    st.rerun()
