@@ -137,16 +137,22 @@ def ask_ai(prompt, config=None):
     raise Exception("AI is temporarily unavailable. Please try again.")
 import streamlit.components.v1 as components
 
+import html
+
 def add_read_aloud_button(text):
-    safe_text = (
-        text.replace("\\", "\\\\")
-            .replace("'", "\\'")
-            .replace("\n", " ")
-            .replace('"', '\\"')
+    clean_text = (
+        str(text)
+        .replace("$", " ")
+        .replace("`", " ")
+        .replace("*", " ")
+        .replace("#", " ")
+        .replace("\n", " ")
+        .replace("\r", " ")
     )
+    html_text = html.escape(clean_text)
     components.html(f"""
         <div style="display:flex; gap:8px; align-items:center; margin-top:4px;">
-            <button onclick="speakText('{safe_text}')" style="
+            <button onclick="speakEl()" style="
                 background:#2196F3;color:white;border:none;padding:5px 10px;
                 border-radius:8px;cursor:pointer;font-size:13px;">
                 🔊 Read Aloud
@@ -156,11 +162,13 @@ def add_read_aloud_button(text):
                 border-radius:8px;cursor:pointer;font-size:13px;">
                 ⏹ Stop
             </button>
+            <div id="speakTextData" style="display:none;">{html_text}</div>
         </div>
         <script>
-        function speakText(text) {{
+        function speakEl() {{
             if (localStorage.getItem("sg_muted") === "true") return;
             window.speechSynthesis.cancel();
+            var text = document.getElementById("speakTextData").innerText;
             var u = new SpeechSynthesisUtterance(text);
             u.lang = 'en-GB';
             u.rate = 0.95;
