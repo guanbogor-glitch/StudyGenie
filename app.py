@@ -687,9 +687,9 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                             
                             TASK:
                             1. Look at the Subtopics/Table of Contents in the text above. Start with the VERY FIRST sub-topic listed (e.g., 1.1 Equations of straight lines).
-                            2. Explain the concept using a simple analogy. 
+                            2. Explain the concept using a simple analogy AND always choose the EASIEST, FASTEST trick/shortcut method suitable for Sec 2 exams first. . 
                             3. IMPORTANT: Draw a simple text-based graph (ASCII art) or diagram to help him visualize it. 
-                            4. End by asking Richard ONE simple question."""
+                            4. End by asking Richard ONE simple question. Limit response to 150 words max"""
                         try:
                             first_response = ask_ai(initial_prompt)
                             st.session_state.chat_history.append({"role": "assistant", "content": first_response})
@@ -719,7 +719,8 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                                 RULES: 
                                 1. If he is correct, praise him and teach {next_subtopic}. Include a text-based graph if relevant.
                                 2. If he is wrong, gently correct him (e.g., "Almost! You forgot to..."). Then ask a similar question.
-                                3. Keep it conversational and encouraging."""
+                                3. If he asks "why" or says he doesnt't understand, explain step-by-step using a real-life analogy and a small example. ALWAYS switch to EASIEST/FASTEST shortcut method for Sec 2 exams. Never move to the next sub-topic until he confirms he understands.
+                                4. Keep it conversational and encouraging, max 120 words."""
                             
                             response = ask_ai(chat_prompt)
                             if "move to" in response.lower() and next_subtopic != "None":
@@ -848,10 +849,10 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                             else:
                                 st.error(f"Still incorrect. The correct answer was {rec_q['answer']}.")
                                 with st.spinner("Teacher is explaining..."):
-                                    explain_prompt = f"""Explain step-by-step how to solve this question for a Sec 2 student:
+                                    explain_prompt = f"""Explain step-by-step how to solve this question using the EASIEST, FASTEST shortcut/trick for a Sec 2 student:
                                     Question: {rec_q['question']}
                                     Correct Answer: {rec_q['answer']}
-                                    Make it simple and encouraging."""
+                                    Keep it simple, encouraging, max 120 words."""
                                     st.info(ask_ai(explain_prompt))
                                 log_mistake_recovery(subj, q_data['question'], st.session_state.answers[idx], correct_opt, False)
                 
@@ -865,7 +866,7 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                                 His Answer: {st.session_state.answers[idx]}
                                 Correct Answer: {correct_opt}
                 
-                                Explain step-by-step HOW to solve this question in simple, encouraging language for a Sec 2 student. Do not just give the answer — walk him through the method."""
+                                Explain step-by-step HOW to solve this question using the EASIEST, FASTEST shortcut/ trick for a Sec 2 student. Keep it simple, encouraging, max 120 words. Do not just give the answer — walk him through the method."""
                                 st.session_state[help_key] = ask_ai(help_prompt)
                 
                         # --- 3. Explanation + Follow-up Q&A Chat ---
@@ -896,7 +897,7 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                                     Previous Explanation: {st.session_state[help_key]}
                                     Richard's follow-up question: "{follow_q}"
                 
-                                    Answer his specific question clearly and simply, using a short example. Do not move on until he understands."""
+                                    Answer his specific question clearly and simply, using the EASIEST, FASTEST shortcut/trick for Sec 2, with a short example. Do not move on until he understands. Max 120 words."""
                                     reply = ask_ai(follow_prompt)
                                 st.session_state[chat_key].append({"role": "assistant", "content": reply})
                                 st.rerun()
