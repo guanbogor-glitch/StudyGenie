@@ -817,23 +817,8 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                         st.markdown(f"**Original Question:** {q_data['question']}")
                         correct_opt = next((opt for opt in q_data['options'] if opt.startswith(q_data['answer'])), q_data['answer'])
                         st.error(f"You answered: {st.session_state.answers[idx]} | Correct: {correct_opt}")
-                        help_key = f"help_shown_{idx}"
-                        if st.button("💡 Show Me How (Step-by-Step Help)", key=f"help_btn_{idx}"):
-                            with st.spinner("Teacher is explaining..."):
-                                help_prompt = f"""Richard got this Sec 2 Math question wrong:
-                                Question: {q_data['question']}
-                                Options: {q_data['options']}
-                                His Answer: {st.session_state.answers[idx]}
-                                Correct Answer: {correct_opt}
-                        
-                                Explain step-by-step HOW to solve this question in simple, encouraging language for a Sec 2 student. Do not just give the answer — walk him through the method."""
-                                st.session_state[help_key] = ask_ai(help_prompt)
-                        
-                        if help_key in st.session_state:
-                            st.info(st.session_state[help_key])
-                            add_read_aloud_button(st.session_state[help_key])
-                                                                        
-                        # --- Recovery Question ---
+                
+                        # --- 1. Recovery Question ---
                         rec_key = f"rec_{idx}"
                         if rec_key not in st.session_state:
                             with st.spinner("Generating a similar question..."):
@@ -862,9 +847,9 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                                     st.info(ask_ai(explain_prompt))
                                 log_mistake_recovery(subj, q_data['question'], st.session_state.answers[idx], correct_opt, False)
                 
-                        # --- Step-by-Step Help Button ---
+                        # --- 2. Step-by-Step Help Button (ONLY ONE!) ---
                         help_key = f"help_shown_{idx}"
-                        if st.button("💡 Show Me How (Step-by-Step Help)", key=f"help_btn_{idx}"):
+                        if st.button("💡 Show Me How (Step-by-Step Help)", key=f"help_btn_{idx}_{hash(q_data['question']) % 10000}"):
                             with st.spinner("Teacher is explaining..."):
                                 help_prompt = f"""Richard got this Sec 2 Math question wrong:
                                 Question: {q_data['question']}
@@ -875,12 +860,11 @@ if st.session_state.get("is_student") or st.session_state.get("test_mode"):
                                 Explain step-by-step HOW to solve this question in simple, encouraging language for a Sec 2 student. Do not just give the answer — walk him through the method."""
                                 st.session_state[help_key] = ask_ai(help_prompt)
                 
-                        # --- Help Explanation + Follow-up Chat ---
+                        # --- 3. Explanation + Follow-up Q&A Chat ---
                         if help_key in st.session_state:
                             st.info(st.session_state[help_key])
                             add_read_aloud_button(st.session_state[help_key])
                 
-                            # --- Follow-up Q&A Chat for this mistake ---
                             chat_key = f"rec_chat_{idx}"
                             if chat_key not in st.session_state:
                                 st.session_state[chat_key] = []
